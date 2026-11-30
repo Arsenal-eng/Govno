@@ -257,6 +257,8 @@
             <button data-char="left">Бублик</button>
             <button data-char="right">Трюфель</button>
             <button data-char="vent">Чижик</button>
+            <button data-char="either">Рябчик</button>
+            <button data-char="closet" id="cmd-closet">Шкафник</button>
         </div>
         <div id="cmd-rooms">
             <button data-room="Сцена">Сцена</button>
@@ -1244,8 +1246,14 @@
                 clockEl.classList.add('done');
                 return;
             }
+            // Точное время: часы:минуты:секунды внутри игрового часа
+            const frac = (nightTime % HOUR_SECONDS) / HOUR_SECONDS; // 0..1 внутри часа
+            const totalSec = Math.floor(frac * 3600); // секунды внутри часа 0..3599
+            const mins = Math.floor(totalSec / 60);
+            const secs = totalSec % 60;
             const h = hour === 0 ? 12 : hour;
-            clockEl.textContent = h + ':00 AM';
+            const pad = n => (n < 10 ? '0' : '') + n;
+            clockEl.textContent = h + ':' + pad(mins) + ':' + pad(secs) + ' AM';
         }
 
         // ===== КАМЕРЫ =====
@@ -1551,19 +1559,26 @@
         const animatronics = [
             { name: 'Бублик',  group: makeAnimatronicV3(0x8fd0ff, 0x5fa8d6, false, { ears: 'long' }), fullPath: PATH_LEFT,  gateType: 'left',  gateIdx: 4, home: [-2.6, 0.3, -9.0] },
             { name: 'Трюфель', group: makeAnimatronicV3(0x6b4a2b, 0x4a3219, false, { belly: true, ears: 'round', grin: true, brow: -0.2 }), fullPath: PATH_RIGHT, gateType: 'right', gateIdx: 4, home: [-1.9, 0.3, -8.8] },
-            { name: 'Чижик',   group: makeAnimatronicV3(0xd8c23a, 0xe0802a, true, { slim: true, neck: true, wings: true, blush: true, tilt: -0.12, brow: 0.45 }),  fullPath: PATH_VENT,  gateType: 'vent',  gateIdx: 6, home: [-1.2, 0.3, -9.1] }
+            { name: 'Чижик',   group: makeAnimatronicV3(0xd8c23a, 0xe0802a, true, { slim: true, neck: true, wings: true, blush: true, tilt: -0.12, brow: 0.45 }),  fullPath: PATH_VENT,  gateType: 'vent',  gateIdx: 6, home: [-1.2, 0.3, -9.1] },
+            // 5-й: с 4 ночи, 50/50 любой коридор, думает в 3 раза быстрее
+            { name: 'Рябчик', group: makeAnimatronicV3(0xc05050, 0x802020, false, { ears: 'round', grin: true, brow: 0.3 }), fullPath: PATH_LEFT, gateType: 'either', gateIdx: 4, home: [-2.2, 0.3, -9.3] }
         ];
         animatronics.forEach(a => {
             a.group.position.set(...a.home);
             a.path = a.fullPath;
             a.wp = 0;
-            a.speed = a.gateType === 'vent' ? 0.8 : 0.9;
+            a.speed = a.gateType === 'vent' ? 0.8 : (a.gateType === 'either' ? 1.05 : 0.9);
             a.state = 'idle';
-            a.idle = 4 + Math.random() * 6;
+            // Рябчик думает в 3 раза быстрее
+            a.idle = a.gateType === 'either' ? (1.2 + Math.random() * 2) : (4 + Math.random() * 6);
             a.bang = 0;
-            a.activateHour = a.gateType === 'left' ? 1 : (a.gateType === 'right' ? 2 : 4);
-            a.pauses = a.gateType === 'vent' ? [0, 2, 5] : [0, 2, 4];
+            if (a.gateType === 'left') a.activateHour = 1;
+            else if (a.gateType === 'right') a.activateHour = 2;
+            else if (a.gateType === 'vent') a.activateHour = 4;
+            else if (a.gateType === 'either') a.activateHour = 3.5; // с 3:30 AM
+            a.pauses = a.gateType === 'vent' ? [0, 2, 5] : (a.gateType === 'either' ? [0, 1] : [0, 2, 4]);
             a.pause = 0;
+            a.minNight = a.gateType === 'either' ? 4 : (a.gateType === 'vent' ? 2 : 1);
         });
 
         // скорость аниматроников по часам: 12-3 = 0.75x, 4 = 1x, 5 = 1.25x
@@ -1574,20 +1589,36 @@
         }
 
         function isBlocked(a, g = a.gateType) {
+            if (g === 'either') g = a.currentGate || 'left';
             if (g === 'left') return doorLeftShown > 0.6;
             if (g === 'right') return doorRightShown > 0.6;
             return ventClosed > 0.6;
         }
         function retreat(a) {
             a.gates = null;
-            const back = a.fullPath.slice(0, a.wp).reverse();
+            // Для Рябчика отступаем по тому пути, по которому шёл
+            const used = (a.gateType === 'either' && a.path) ? a.path : a.fullPath;
+            const back = used.slice(0, Math.max(1, a.wp)).reverse();
             a.path = [...back, a.home];
             a.wp = 0;
             a.state = 'retreat';
+            if (a.gateType === 'either') a.idle = 0.8 + Math.random() * 1.5;
         }
         function startMove(a) {
             a.gates = null;
-            a.path = a.fullPath;
+            if (a.gateType === 'either') {
+                // 50/50 левый или правый коридор
+                if (Math.random() < 0.5) {
+                    a.path = PATH_LEFT;
+                    a.currentGate = 'left';
+                } else {
+                    a.path = PATH_RIGHT;
+                    a.currentGate = 'right';
+                }
+            } else {
+                a.path = a.fullPath;
+                a.currentGate = a.gateType;
+            }
             a.wp = 0;
             a.state = 'move';
         }
@@ -1596,7 +1627,9 @@
             if (gameEnded || !gameStarted || aiOff) return;
             const sdt = dt * aiSpeedMult();
             for (const a of animatronics) {
-                if (!botMode && nightHour < a.activateHour) continue;
+                if (!botMode && nightNum < (a.minNight || 1)) continue;
+                const fracHour = nightTime / HOUR_SECONDS;
+                if (!botMode && fracHour < a.activateHour) continue;
                 if (!botMode && a.gateType === 'vent' && nightNum < 2) continue;
                 if (a.state === 'idle') {
                     if (botMode) continue;
@@ -1606,7 +1639,12 @@
                 }
                 if (a.state === 'bang') {
                     a.bang -= sdt;
-                    if (a.bang <= 0) { if (botMode) a.state = 'idle'; else retreat(a); }
+                    if (a.bang <= 0) {
+                        if (botMode) a.state = 'idle';
+                        else retreat(a);
+                        // Рябчик быстрее передумывает
+                        if (a.gateType === 'either') a.idle = 0.8 + Math.random() * 1.5;
+                    }
                     continue;
                 }
                 if (a.pause > 0) {
@@ -1638,9 +1676,20 @@
                 const dist = Math.hypot(dx, dy, dz);
                 const step = a.speed * sdt;
                 if (Math.hypot(dx, dz) > 0.01) a.group.rotation.y = Math.atan2(dx, dz);
+                // Чижик в вентиляции ползёт лёжа
+                if (a.gateType === 'vent') {
+                    const inVent = zoneOf(a.group.position) === 'Вентиляция' || a.group.position.y > 1.0;
+                    a.group.rotation.x = inVent ? Math.PI / 2 : 0;
+                    // чуть прижимаем к "полу" трубы когда лежит
+                    if (inVent && a.group.position.y > 1.2) {
+                        // оставляем y как есть — он и так в трубе
+                    }
+                } else {
+                    a.group.rotation.x = 0;
+                }
                 if (dist <= step) {
                     p.set(target[0], target[1], target[2]);
-                    const g = a.gates ? a.gates[a.wp] : (!botMode && a.wp === a.gateIdx ? a.gateType : null);
+                    const g = a.gates ? a.gates[a.wp] : (!botMode && a.wp === a.gateIdx ? (a.gateType === 'either' ? a.currentGate : a.gateType) : null);
                     if (a.state === 'move' && g && isBlocked(a, g)) {
                         a.state = 'bang';
                         a.bang = 4;
@@ -1678,7 +1727,7 @@
 
         // ===== БОТ (играет теми же механизмами, что и игрок) =====
         let botActing = false;
-        const bot = { camT: 6, camOpenT: 0, camCycleT: 0 };
+        const bot = { camT: 6, camOpenT: 0, camCycleT: 0, maskHold: 0 };
         function botMoveLever(p, target, dt) {
             const step = 1.8 * dt;
             const next = p.progress + Math.max(-step, Math.min(step, target - p.progress));
@@ -1707,17 +1756,19 @@
             const L = animatronics.find(a => a.gateType === 'left');
             const R = animatronics.find(a => a.gateType === 'right');
             const V = animatronics.find(a => a.gateType === 'vent');
+            const E = animatronics.find(a => a.gateType === 'either');
             const zL = zoneOf(L.group.position);
             const zR = zoneOf(R.group.position);
             const zV = zoneOf(V.group.position);
+            const zE = E ? zoneOf(E.group.position) : null;
 
-            // 3. Двери: закрываем, когда аниматроник в коридоре или зале
-            const leftThreat = zL === 'Коридор Л' || zL === 'Зал';
-            const rightThreat = zR === 'Коридор П' || zR === 'Зал';
+            // 3. Двери: закрываем, когда аниматроник в коридоре или зале (включая Рябчика)
+            const leftThreat = zL === 'Коридор Л' || zL === 'Зал' || zE === 'Коридор Л';
+            const rightThreat = zR === 'Коридор П' || zR === 'Зал' || zE === 'Коридор П';
             botMoveLever(panelLeft, leftThreat ? 1 : 0, dt);
             botMoveLever(panelRight, rightThreat ? 1 : 0, dt);
-            botHoldHall('left', zL === 'Коридор Л');
-            botHoldHall('right', zR === 'Коридор П');
+            botHoldHall('left', zL === 'Коридор Л' || zE === 'Коридор Л');
+            botHoldHall('right', zR === 'Коридор П' || zE === 'Коридор П');
 
             // 4. Вентиляция: закрываем, когда Чижик в W/C, воздухе или зале
             setVentTarget(o2 < 40 ? 0 : (zV === 'Вентиляция' ? 1 : 0));
@@ -1740,6 +1791,31 @@
                     openCams();
                     bot.camOpenT = 4;
                     bot.camCycleT = 0.9;
+                }
+            }
+
+            // 6. Додж Шкафника: если скаре начался — сразу маска
+            if (scareActive && !maskOn) {
+                if (camOpen) closeCams();
+                // Надеваем маску тем же путём, что и игрок
+                maskOn = true;
+                scareActive = false;
+                shkafnik.visible = false;
+                shkafnik.position.set(...SHKAF_HOME);
+                flickerEl.classList.remove('on');
+                maskBtn.textContent = 'СНЯТЬ МАСКУ';
+                maskOverlay.style.display = 'block';
+            }
+            // Если маска надета и скаре уже прошёл — через пару секунд снимаем
+            if (maskOn && !scareActive && !bot.maskHold) {
+                bot.maskHold = 1.2;
+            }
+            if (bot.maskHold > 0) {
+                bot.maskHold -= dt;
+                if (bot.maskHold <= 0 && maskOn && !scareActive) {
+                    maskOn = false;
+                    maskBtn.textContent = 'МАСКА';
+                    maskOverlay.style.display = 'none';
                 }
             }
         }
@@ -1802,7 +1878,8 @@
         const cmdUI = document.getElementById('cmd-ui');
         const cmdStatus = document.getElementById('cmd-status');
         function updateCmdStatus() {
-            cmdStatus.textContent = selected ? selected.name + ': ' + (selected.target || 'стоит') : 'Выбери аниматроника';
+            if (selected) cmdStatus.textContent = selected.name + ': ' + (selected.target || 'стоит');
+            else cmdStatus.textContent = 'Выбери аниматроника';
         }
         const DUCT = [
             { p: [3.7, 1.5, -6.8] },
@@ -1883,7 +1960,21 @@
             selected.state = 'move';
             updateCmdStatus();
         }
+        let closetCd = 0;
+        const closetBtn = document.getElementById('cmd-closet');
         cmdUI.querySelectorAll('[data-char]').forEach(b => b.addEventListener('click', () => {
+            if (b.dataset.char === 'closet') {
+                if (closetCd > 0 || nightNum < 3) return;
+                // Активируем шкафника вручную (один раз с кд)
+                if (!scareActive && !maskOn) {
+                    startScare();
+                    closetCd = 45; // 45 сек кулдаун
+                }
+                cmdUI.querySelectorAll('[data-char]').forEach(x => x.classList.toggle('active', x === b));
+                selected = null; // шкафник не ходит по карте как остальные
+                updateCmdStatus();
+                return;
+            }
             selected = animatronics.find(a => a.gateType === b.dataset.char);
             yaw = 0;
             pitch = 0;
@@ -1928,6 +2019,14 @@
             maskBtn.textContent = 'СНЯТЬ МАСКУ';
         }
         function updateShkaf(dt) {
+            // Шкафник активен только с 3-й ночи
+            if (nightNum < 3) {
+                maskBtn.style.display = 'none';
+                maskOverlay.style.display = 'none';
+                shkafnik.visible = false;
+                scareActive = false;
+                return;
+            }
             maskBtn.style.display = gameEnded ? 'none' : 'block';
             maskBtn.disabled = camOpen && !maskOn;
             maskOverlay.style.display = maskOn ? 'block' : 'none';
@@ -2005,8 +2104,13 @@
             cmdUI.style.display = (botMode && gameStarted && !gameEnded && !camOpen) ? 'flex' : 'none';
             cutCd = Math.max(0, cutCd - dt);
             ventCd = Math.max(0, ventCd - dt);
+            closetCd = Math.max(0, closetCd - dt);
             cutBtn.textContent = cutCd > 0 ? 'Свет через ' + Math.ceil(cutCd) + 'с' : 'Вырубить электричество';
             cutBtn.disabled = cutCd > 0 || powerOut || anyAtDoor();
+            if (closetBtn) {
+                closetBtn.disabled = closetCd > 0 || nightNum < 3;
+                closetBtn.textContent = nightNum < 3 ? 'Шкафник (ночь 3+)' : (closetCd > 0 ? 'Шкафник ' + Math.ceil(closetCd) + 'с' : 'Шкафник');
+            }
             menuBtn.style.display = (gameStarted && !gameEnded) ? 'block' : 'none';
             if (botMode && selected) updateCmdHints();
             turnBtn.style.display = (camOpen || povActive) ? 'none' : 'block';
