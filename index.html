@@ -1,0 +1,2024 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <title>FNAF Пародия - Офис</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            touch-action: none;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+        html, body {
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            background: #111;
+            font-family: Arial, sans-serif;
+        }
+        #canvas-container {
+            width: 100%;
+            height: 100%;
+            position: relative;
+        }
+        canvas {
+            display: block;
+            width: 100% !important;
+            height: 100% !important;
+        }
+        #ui {
+            position: absolute;
+            top: 8px;
+            left: 10px;
+            color: #aaa;
+            font-size: 12px;
+            pointer-events: none;
+            text-shadow: 0 0 4px #000;
+            z-index: 10;
+        }
+        #hint {
+            position: absolute;
+            top: 32px;
+            left: 50%;
+            transform: translateX(-50%);
+            color: #777;
+            font-size: 12px;
+            text-align: center;
+            pointer-events: none;
+            text-shadow: 0 0 6px #000;
+            z-index: 10;
+            background: rgba(0,0,0,0.5);
+            padding: 5px 12px;
+            border-radius: 6px;
+            white-space: nowrap;
+        }
+        #hud {
+            position: absolute;
+            top: 10px;
+            right: 12px;
+            z-index: 15;
+            pointer-events: none;
+            font-family: monospace;
+            text-shadow: 0 0 6px #000;
+        }
+        .hud-row {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            margin-bottom: 8px;
+            color: #ccc;
+            font-size: 13px;
+        }
+        .clock-row { justify-content: flex-end; margin-bottom: 12px; }
+        #clock { font-size: 22px; color: #ddd; letter-spacing: 1px; }
+        #clock.done { color: #6c6; }
+        .bar-bg {
+            width: 110px;
+            height: 14px;
+            background: #111;
+            border: 2px solid #444;
+            border-radius: 3px;
+            overflow: hidden;
+            position: relative;
+        }
+        .bar-fill {
+            height: 100%;
+            width: 100%;
+            transition: width 0.15s linear;
+        }
+        #power-fill { background: linear-gradient(90deg, #2a5, #5c5); }
+        #o2-fill { background: linear-gradient(90deg, #258, #4af); }
+        .bar-fill.low { background: linear-gradient(90deg, #a30, #f50) !important; }
+        .bar-fill.critical { background: linear-gradient(90deg, #800, #f00) !important; animation: blink 0.5s infinite; }
+        @keyframes blink { 50% { opacity: 0.4; } }
+        #usage-dots { display: flex; gap: 3px; margin-left: 4px; }
+        .usage-dot { width: 8px; height: 8px; border-radius: 1px; background: #333; border: 1px solid #555; }
+        .usage-dot.on { background: #6c6; border-color: #8f8; }
+        .usage-dot.on.high { background: #c90; border-color: #fc0; }
+        .usage-dot.on.crit { background: #c33; border-color: #f55; }
+
+        /* ===== ЭКРАН КАМЕР ===== */
+        #cam-ui {
+            position: absolute;
+            inset: 0;
+            display: none;
+            flex-direction: column;
+            justify-content: space-between;
+            align-items: center;
+            padding: 14px;
+            z-index: 20;
+            background: radial-gradient(ellipse at center, transparent 55%, rgba(0,0,0,0.75) 100%), repeating-linear-gradient(0deg, rgba(0,0,0,0.22) 0 2px, transparent 2px 4px);
+            box-shadow: inset 0 0 90px #000;
+        }
+        #cam-label {
+            color: #8f8;
+            font-family: monospace;
+            font-size: 16px;
+            text-shadow: 0 0 6px #000;
+            background: rgba(0,0,0,0.5);
+            padding: 4px 10px;
+            border-radius: 4px;
+        }
+        #cam-map {
+            position: absolute;
+            left: 12px;
+            bottom: 80px;
+            width: 130px;
+            height: auto;
+            background: rgba(0,0,0,0.6);
+            border: 1px solid #3a3a3a;
+            border-radius: 6px;
+        }
+        #cam-map .room { fill: #1b1b1b; stroke: #555; stroke-width: 1.5; }
+        #cam-map .door { fill: #c90; }
+        #cam-map .you { fill: #6cf; }
+        #cam-map .lbl { fill: #888; font-family: monospace; font-size: 9px; text-anchor: middle; }
+        #cam-map .duct { fill: #2a6; }
+        #cam-map .hole { fill: #c90; }
+        #cam-map .vent { opacity: 0; transition: opacity 0.2s; }
+        #cam-map .rooms { opacity: 1; transition: opacity 0.2s; }
+        #cam-map.vent-mode .vent { opacity: 1; }
+        #cam-map.vent-mode .rooms { opacity: 0.3; }
+        #cam-map .cam-node { cursor: pointer; }
+        #cam-map .cam-node circle { fill: #222; stroke: #8f8; stroke-width: 1.5; }
+        #cam-map .cam-node text { fill: #8f8; font-family: monospace; font-size: 10px; text-anchor: middle; pointer-events: none; }
+        #cam-map .cam-node.active circle { fill: #2a5; }
+        #cam-map .cam-node.active text { fill: #fff; }
+        #cam-buttons {
+            display: flex;
+            gap: 8px;
+            flex-wrap: wrap;
+            justify-content: center;
+        }
+        #cam-buttons button {
+            font-family: monospace;
+            font-size: 14px;
+            padding: 10px 14px;
+            background: #222;
+            color: #ccc;
+            border: 1px solid #555;
+            border-radius: 6px;
+        }
+        #cam-buttons button.active { background: #2a5; color: #fff; }
+        #cam-exit { background: #811 !important; }
+        #canvas-container.night canvas { filter: sepia(1) hue-rotate(55deg) saturate(4) brightness(1.35) contrast(1.25); }
+        #canvas-container.night #hud { filter: hue-rotate(55deg) saturate(2); }
+    #gameover { position: absolute; inset: 0; display: none; flex-direction: column; align-items: center; justify-content: center; gap: 12px; background: rgba(0,0,0,0.85); z-index: 30; color: #eee; font-family: monospace; text-align: center; }
+        #go-title { font-size: 36px; color: #c33; }
+        #go-text { font-size: 15px; color: #aaa; }
+        #go-restart { padding: 12px 24px; font-size: 16px; background: #222; color: #eee; border: 1px solid #666; border-radius: 6px; }
+        #zones { position: absolute; top: 80px; left: 12px; display: none; background: rgba(0,0,0,0.6); border: 1px solid #3a3a3a; border-radius: 6px; padding: 8px 12px; font-family: monospace; font-size: 13px; color: #ddd; z-index: 15; pointer-events: none; }
+        .zones-title { color: #8f8; margin-bottom: 6px; }
+        .zone-row { margin: 3px 0; }
+        #menu { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 20px; background: #0a0a0a; z-index: 40; color: #eee; font-family: monospace; }
+        #menu-title { font-size: 28px; color: #ccc; letter-spacing: 2px; }
+        #menu-buttons { display: flex; gap: 12px; }
+        #menu-buttons button { width: 64px; height: 64px; font-size: 24px; background: #222; color: #eee; border: 1px solid #666; border-radius: 8px; }
+        #menu-buttons button:active { background: #2a5; }
+        #bot-toggle { padding: 8px 16px; font-size: 14px; background: #222; color: #ccc; border: 1px solid #666; border-radius: 6px; }
+        #nosignal { position: absolute; left: 0; right: 0; top: 0; bottom: 70px; display: none; align-items: center; justify-content: center; background: #000; color: #8f8; font-family: monospace; font-size: 28px; letter-spacing: 3px; z-index: 25; }
+        #turn-btn { position: absolute; left: 50%; bottom: 12px; transform: translateX(-50%); width: min(320px, 70vw); height: 56px; background: transparent; border: none; padding: 0; z-index: 12; opacity: 0.85; }
+        #turn-btn svg { width: 100%; height: 100%; display: block; }
+        #ai-state { position: absolute; top: 130px; right: 12px; display: none; background: rgba(0,0,0,0.6); color: #f88; font-family: monospace; font-size: 13px; padding: 4px 8px; border-radius: 4px; z-index: 15; pointer-events: none; }
+        #cmd-ui { position: absolute; left: 8px; bottom: 76px; display: none; flex-direction: column; gap: 6px; background: rgba(0,0,0,0.6); padding: 8px; border-radius: 6px; z-index: 13; max-width: 60vw; }
+        #cmd-ui button { font-family: monospace; font-size: 12px; padding: 6px 8px; background: #222; color: #ccc; border: 1px solid #555; border-radius: 4px; margin: 2px; }
+        #cmd-ui button.active { background: #2a5; color: #fff; }
+        #cmd-ui button.nodirect { border-color: #c33; color: #f66; }
+        #cmd-chars, #cmd-rooms { display: flex; flex-wrap: wrap; gap: 4px; }
+        #cmd-status { color: #8f8; font-family: monospace; font-size: 12px; }
+        #cmd-duct { display: none; gap: 4px; }
+        #cmd-cut { font-family: monospace; font-size: 12px; padding: 6px 8px; background: #611; color: #fdd; border: 1px solid #a33; border-radius: 4px; margin: 2px; }
+        #cmd-cut:disabled { background: #222; color: #777; border-color: #444; }
+        #cmd-service { display: none; font-family: monospace; font-size: 12px; padding: 6px 8px; background: #611; color: #fdd; border: 1px solid #a33; border-radius: 4px; margin: 2px; }
+        #menu-btn { position: absolute; bottom: 12px; right: 12px; display: none; padding: 6px 12px; font-family: monospace; font-size: 12px; background: #222; color: #ccc; border: 1px solid #555; border-radius: 6px; z-index: 16; }
+        #confirm { position: absolute; inset: 0; display: none; flex-direction: column; align-items: center; justify-content: center; gap: 16px; background: rgba(0,0,0,0.8); color: #eee; font-family: monospace; font-size: 15px; z-index: 50; }
+        #confirm-buttons { display: flex; gap: 12px; }
+        #confirm-buttons button { padding: 10px 22px; font-size: 16px; background: #222; color: #eee; border: 1px solid #666; border-radius: 6px; }
+        #confirm-yes { background: #611 !important; }
+        #flicker { position: absolute; inset: 0; background: #000; opacity: 0; pointer-events: none; z-index: 21; }
+        #flicker.on { animation: flick 0.25s steps(2, end) infinite; }
+        @keyframes flick { 0% { opacity: 0.75; } 50% { opacity: 0.05; } 100% { opacity: 0.75; } }
+        #mask-btn:disabled { opacity: 0.4; }
+        #mask-btn {
+            position: absolute;
+            left: 12px;
+            bottom: 78px;          /* выше ряда CAM-кнопок */
+            display: none;
+            padding: 12px 18px;
+            font-family: monospace;
+            font-size: 16px;
+            background: #611;
+            color: #fdd;
+            border: 2px solid #a33;
+            border-radius: 8px;
+            z-index: 30;
+        }
+        #mask-overlay { position: absolute; inset: 0; display: none; pointer-events: none; z-index: 22; }
+        #mask-overlay svg { width: 100%; height: 100%; display: block; }
+    </style>
+</head>
+<body>
+    <div id="canvas-container">
+        <div id="ui">FNAF Пародия • Офис</div>
+        <div id="hint">Рычаги/кнопки на стенах • Кнопка на потолке • Задвижка на вентиляции</div>
+        <div id="ai-state">ИИ: ОТКЛЮЧЁН</div>
+        <div id="zones">
+            <div class="zones-title">ГДЕ ОНИ</div>
+            <div id="zones-list"></div>
+        </div>
+        <div id="hud">
+            <div class="hud-row clock-row"><span id="clock">12:00 AM</span></div>
+            <div class="hud-row">
+                <span>POWER</span>
+                <div class="bar-bg"><div class="bar-fill" id="power-fill"></div></div>
+                <span id="power-text">100%</span>
+                <div id="usage-dots">
+                    <div class="usage-dot" id="u1"></div>
+                    <div class="usage-dot" id="u2"></div>
+                    <div class="usage-dot" id="u3"></div>
+                    <div class="usage-dot" id="u4"></div>
+                </div>
+            </div>
+            <div class="hud-row">
+                <span>O2</span>
+                <div class="bar-bg"><div class="bar-fill" id="o2-fill"></div></div>
+                <span id="o2-text">100%</span>
+            </div>
+        </div>
+    </div>
+
+    <button id="turn-btn" aria-label="Развернуться"><svg viewBox="0 0 300 80"><path d="M50 60 C50 0 250 0 250 60" fill="none" stroke="#e8e8e8" stroke-width="16" stroke-linecap="round"/><path d="M215 58 L250 88 L285 58 Z" fill="#e8e8e8"/></svg></button>
+    <div id="cmd-ui">
+        <div id="cmd-chars">
+            <button data-char="left">Бублик</button>
+            <button data-char="right">Трюфель</button>
+            <button data-char="vent">Чижик</button>
+        </div>
+        <div id="cmd-rooms">
+            <button data-room="Сцена">Сцена</button>
+            <button data-room="Зал">Зал</button>
+            <button data-room="Сервис">Сервис</button>
+            <button data-room="Коридор Л">Коридор Л</button>
+            <button data-room="Коридор П">Коридор П</button>
+            <button data-room="W/C">W/C</button>
+            <button data-room="Вентиляция">Вентиляция</button>
+            <button data-room="Офис">Офис</button>
+        </div>
+        <div id="cmd-duct">
+            <button id="duct-back">Назад</button>
+            <button id="duct-fwd">Вперёд</button>
+        </div>
+        <button id="cmd-service">Вырубить через сервис</button>
+        <button id="cmd-cut">Вырубить электричество</button>
+        <div id="cmd-status"></div>
+    </div>
+    <div id="cam-ui">
+        <div id="cam-label">CAM 1</div>
+        <svg id="cam-map" viewBox="-20 0 220 265">
+        <rect class="room" x="-10" y="67" width="48" height="58"/>
+        <text class="lbl" x="14" y="100">Сервис</text>
+        <rect class="door" x="36" y="77" width="4" height="28"/>
+            <g class="rooms">
+                <rect class="room" x="38" y="5" width="52" height="50"/>
+                <text class="lbl" x="64" y="33">Сцена</text>
+                <rect class="room" x="166" y="37" width="28" height="56"/>
+                <text class="lbl" x="180" y="68">W/C</text>
+                <rect class="room" x="38" y="55" width="128" height="95"/>
+                <text class="lbl" x="92" y="128">Зал</text>
+                <rect class="room" x="50" y="150" width="18" height="110"/>
+                <rect class="room" x="136" y="150" width="18" height="110"/>
+                <rect class="room" x="68" y="150" width="68" height="110"/>
+                <text class="lbl" x="102" y="232">Офис</text>
+                <rect class="door" x="50" y="147" width="18" height="6"/>
+                <rect class="door" x="136" y="147" width="18" height="6"/>
+                <rect class="door" x="44" y="53" width="38" height="4"/>
+                <rect class="door" x="164" y="61" width="4" height="16"/>
+                <rect class="door" x="65" y="224" width="6" height="24"/>
+                <rect class="door" x="133" y="224" width="6" height="24"/>
+                <circle class="you" cx="102" cy="250" r="4"/>
+            </g>
+            <g class="vent">
+                <rect class="duct" x="97" y="65" width="10" height="103"/>
+                <rect class="duct" x="97" y="65" width="97" height="8"/>
+                <rect class="hole" x="97" y="158" width="10" height="10"/>
+                <text class="lbl" x="120" y="60">вентиляция</text>
+            </g>
+            <g class="cam-node" data-cam="0" transform="translate(59,205)"><circle r="9"/><text y="4">1</text></g>
+            <g class="cam-node" data-cam="1" transform="translate(145,205)"><circle r="9"/><text y="4">2</text></g>
+            <g class="cam-node" data-cam="2" transform="translate(102,153)"><circle r="9"/><text y="4">3</text></g>
+            <g class="cam-node" data-cam="3" transform="translate(118,141)"><circle r="9"/><text y="4">4</text></g>
+            <g class="cam-node" data-cam="4" transform="translate(64,79)"><circle r="9"/><text y="4">5</text></g>
+            <g class="cam-node" data-cam="5" transform="translate(182,72)"><circle r="9"/><text y="4">6</text></g>
+        </svg>
+        <div id="nosignal">NO SIGNAL</div>
+        <div id="cam-buttons">
+            <button data-cam="0">CAM 1</button>
+            <button data-cam="1">CAM 2</button>
+            <button data-cam="2">CAM 3</button>
+            <button data-cam="3">CAM 4</button>
+            <button data-cam="4">CAM 5</button>
+            <button data-cam="5">CAM 6</button>
+            <button id="map-toggle">ЗДАНИЕ</button>
+            <button id="cam-exit">ВЫХОД</button>
+        </div>
+    </div>
+
+    <div id="menu">
+        <div id="menu-title">ВЫБЕРИ НОЧЬ</div>
+        <button id="bot-toggle">ИГРОК</button>
+        <div id="menu-buttons">
+            <button data-night="1">1</button>
+            <button data-night="2">2</button>
+            <button data-night="3">3</button>
+            <button data-night="4">4</button>
+            <button data-night="5">5</button>
+        </div>
+    </div>
+    <button id="menu-btn">В меню</button>
+    <div id="confirm">
+        <div id="confirm-text">Выйти в меню? Текущая ночь сбросится.</div>
+        <div id="confirm-buttons">
+            <button id="confirm-yes">Да</button>
+            <button id="confirm-no">Нет</button>
+        </div>
+    </div>
+    <div id="mask-overlay">
+        <svg viewBox="0 0 1000 600" preserveAspectRatio="xMidYMid slice">
+            <defs>
+                <radialGradient id="mg" cx="50%" cy="40%" r="70%">
+                    <stop offset="0" stop-color="#f3ece0"/>
+                    <stop offset="0.7" stop-color="#cfc4b2"/>
+                    <stop offset="1" stop-color="#6b6253"/>
+                </radialGradient>
+                <mask id="mhole">
+                    <rect width="1000" height="600" fill="#fff"/>
+                    <ellipse cx="330" cy="250" rx="130" ry="90" fill="#000"/>
+                    <ellipse cx="670" cy="250" rx="130" ry="90" fill="#000"/>
+                    <path d="M380 450 Q500 500 620 450 Q500 520 380 450Z" fill="#000"/>
+                </mask>
+            </defs>
+            <rect width="1000" height="600" fill="url(#mg)" mask="url(#mhole)"/>
+            <path d="M500 260 L500 400" stroke="#8a8072" stroke-width="12" opacity="0.5"/>
+            <ellipse cx="330" cy="250" rx="140" ry="100" fill="none" stroke="#8a8072" stroke-width="8" opacity="0.6"/>
+            <ellipse cx="670" cy="250" rx="140" ry="100" fill="none" stroke="#8a8072" stroke-width="8" opacity="0.6"/>
+        </svg>
+    </div>
+    <div id="flicker"></div>
+    <button id="mask-btn">МАСКА</button>
+    <div id="gameover">
+        <div id="go-title"></div>
+        <div id="go-text"></div>
+        <button id="go-restart">Заново</button>
+    </div>
+
+    <script type="importmap">
+    {
+        "imports": {
+            "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js"
+        }
+    }
+    </script>
+
+    <script type="module">
+        import * as THREE from 'three';
+
+        // ===== БАЗОВЫЕ РАЗМЕРЫ =====
+        const H = 1.8;                       // высота всех комнат
+        const T = 0.08;                      // толщина стен
+        const OX = 1.7;                      // половина ширины офиса
+        const OZ = 2.75;
+        const FRONT_Z = 3.1;                     // половина длины офиса
+        const CORR_OUT = 2.6;                // внешняя стена коридоров
+        const doorWidth = 1.2, doorHeight = 1.6, doorZ = 1.55;
+        const VENT = { x: 0, z: -2.1, s: 0.5 };    // люк вентиляции в потолке офиса
+        const DUCT_Y0 = H - 0.45, DUCT_Y1 = H - 0.1; // высота воздуховода
+
+        // ===== СЦЕНА И КАМЕРА =====
+        const container = document.getElementById('canvas-container');
+        const scene = new THREE.Scene();
+        scene.background = new THREE.Color(0x1a1a1a);
+        scene.fog = new THREE.Fog(0x1a1a1a, 8, 18);
+
+        const camera = new THREE.PerspectiveCamera(72, window.innerWidth / window.innerHeight, 0.08, 50);
+        camera.position.set(0, 1.28, 2.35);
+
+        const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+        renderer.shadowMap.enabled = true;
+        renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+        renderer.outputColorSpace = THREE.SRGBColorSpace;
+        container.appendChild(renderer.domElement);
+
+        // ===== ПОВОРОТ ГОЛОВЫ =====
+        let yaw = 0, pitch = 0;
+        const maxYaw = 1.4, maxPitch = 0.55;
+        const lookSensitivity = 0.00215;
+        const lookSensitivityTouch = 0.0034;
+        let isLooking = false, lastX = 0, lastY = 0, isTouch = false;
+        let interactionActive = false;
+
+        function lookStart(x, y) {
+            if (interactionActive) return;
+            isLooking = true;
+            lastX = x; lastY = y;
+        }
+        function lookMove(x, y) {
+            if (!isLooking || interactionActive) return;
+            const dx = x - lastX, dy = y - lastY;
+            lastX = x; lastY = y;
+            yaw   -= dx * (isTouch ? lookSensitivityTouch : lookSensitivity);
+            pitch -= dy * (isTouch ? lookSensitivityTouch : lookSensitivity);
+            const yl = povOn ? Math.PI : maxYaw;
+            yaw   = Math.max(-yl, Math.min(yl, yaw));
+            const pl = povOn ? 1.3 : maxPitch;
+            pitch = Math.max(-pl, Math.min(pl, pitch));
+        }
+        function lookEnd() { isLooking = false; }
+
+        // ===== МАТЕРИАЛЫ =====
+        const matWall      = new THREE.MeshStandardMaterial({ color: 0x555555, roughness: 0.85, metalness: 0.05 });
+        const matFloor     = new THREE.MeshStandardMaterial({ color: 0x3a3a3a, roughness: 0.9 });
+        const matCeil      = new THREE.MeshStandardMaterial({ color: 0x2e2e2e, roughness: 0.95 });
+        const matHallWall  = new THREE.MeshStandardMaterial({ color: 0x2a2a2a, roughness: 0.9, metalness: 0.05 });
+        const matHallFloor = new THREE.MeshStandardMaterial({ color: 0x1a1a1a, roughness: 0.95 });
+        const matHallCeil  = new THREE.MeshStandardMaterial({ color: 0x222222, roughness: 0.95 });
+        const matStage     = new THREE.MeshStandardMaterial({ color: 0x4a3626, roughness: 0.8 });
+        const matDuct      = new THREE.MeshStandardMaterial({ color: 0x2b2b2b, roughness: 0.5, metalness: 0.4, side: THREE.DoubleSide });
+        const matHole      = new THREE.MeshStandardMaterial({ color: 0x050505 });
+        const matDesk      = new THREE.MeshStandardMaterial({ color: 0x4a4a4a, roughness: 0.7, metalness: 0.1 });
+        const matDark      = new THREE.MeshStandardMaterial({ color: 0x222222, roughness: 0.6, metalness: 0.2 });
+        const matScreen    = new THREE.MeshStandardMaterial({ color: 0x111111, roughness: 0.3, metalness: 0.4, emissive: 0x0a0a0a });
+        const matChair     = new THREE.MeshStandardMaterial({ color: 0x383838, roughness: 0.8 });
+        const matDoorFrame = new THREE.MeshStandardMaterial({ color: 0x2a2a2a, roughness: 0.7, metalness: 0.15 });
+        const matMetalDoor = new THREE.MeshStandardMaterial({ color: 0x3a3a3a, roughness: 0.45, metalness: 0.7 });
+        const matRib       = new THREE.MeshStandardMaterial({ color: 0x2a2a2a, metalness: 0.8, roughness: 0.4 });
+        const matPanel     = new THREE.MeshStandardMaterial({ color: 0x1f1f1f, roughness: 0.7, metalness: 0.25 });
+        const matLever     = new THREE.MeshStandardMaterial({ color: 0x555555, roughness: 0.4, metalness: 0.6 });
+        const matLeverHandle = new THREE.MeshStandardMaterial({ color: 0x777766, roughness: 0.35, metalness: 0.5 });
+        const matBtnOff    = new THREE.MeshStandardMaterial({ color: 0x222222, roughness: 0.5, metalness: 0.3 });
+        const matBtnOn     = new THREE.MeshStandardMaterial({ color: 0xccaa22, roughness: 0.3, metalness: 0.4, emissive: 0xaa8800, emissiveIntensity: 0.6 });
+        const matOutline   = new THREE.MeshStandardMaterial({ color: 0xffcc00, roughness: 0.4, metalness: 0.2, emissive: 0xffaa00, emissiveIntensity: 0.7 });
+
+        // ===== ХЕЛПЕРЫ СТРОИТЕЛЬСТВА =====
+        function box(x0, x1, y0, y1, z0, z1, mat) {
+            const m = new THREE.Mesh(new THREE.BoxGeometry(x1 - x0, y1 - y0, z1 - z0), mat);
+            m.position.set((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2);
+            m.castShadow = true;
+            m.receiveShadow = true;
+            scene.add(m);
+            return m;
+        }
+        function wallX(xc, z0, z1, mat = matWall) { return box(xc - T/2, xc + T/2, 0, H, z0, z1, mat); }
+        function wallZ(zc, x0, x1, mat = matWall) { return box(x0, x1, 0, H, zc - T/2, zc + T/2, mat); }
+        function floorBox(x0, x1, z0, z1, mat = matFloor) { return box(x0, x1, -0.05, 0, z0, z1, mat); }
+        function ceilBox(x0, x1, z0, z1, mat = matCeil) { return box(x0, x1, H, H + 0.05, z0, z1, mat); }
+
+        // ===== ОФИС =====
+        floorBox(-OX, OX, -OZ, FRONT_Z);
+
+        // потолок с дырой под вентиляцию
+        const vx0 = VENT.x - VENT.s/2, vx1 = VENT.x + VENT.s/2;
+        const vz0 = VENT.z - VENT.s/2, vz1 = VENT.z + VENT.s/2;
+        ceilBox(-OX, OX, -OZ, vz0);
+        ceilBox(-OX, OX, vz1, FRONT_Z);
+        ceilBox(-OX, vx0, vz0, vz1);
+        ceilBox(vx1, OX, vz0, vz1);
+
+        // передняя стена офиса
+        wallZ(FRONT_Z, -OX, OX);
+        // задняя стена офиса: с проёмом под воздуховод
+        const bz0 = -OZ - T/2, bz1 = -OZ + T/2;
+        box(-OX, OX, 0, DUCT_Y0, bz0, bz1, matWall);
+        box(-OX, -0.25, DUCT_Y0, DUCT_Y1, bz0, bz1, matWall);
+        box(0.25, OX, DUCT_Y0, DUCT_Y1, bz0, bz1, matWall);
+        box(-OX, OX, DUCT_Y1, H, bz0, bz1, matWall);
+
+        // боковые стены офиса с проёмами под двери, окнами и перемычками над ними
+        const windowShades = [];
+        const matGlass = new THREE.MeshStandardMaterial({ color: 0xaaccdd, roughness: 0.1, metalness: 0.1, transparent: true, opacity: 0.18, depthWrite: false });
+        for (const s of [-1, 1]) {
+            const xc = s * OX;
+            wallX(xc, -OZ, -1.8);
+            wallX(xc, -0.4, doorZ - doorWidth/2);
+            wallX(xc, doorZ + doorWidth/2, FRONT_Z);
+            // окно: стена снизу и сверху, между ними - стекло
+            box(xc - T/2, xc + T/2, 0, 0.9, -1.8, -0.4, matWall);
+            box(xc - T/2, xc + T/2, 1.5, H, -1.8, -0.4, matWall);
+            const shade = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.6, 1.4), new THREE.MeshBasicMaterial({ color: 0x000000 }));
+            shade.position.set(xc, 1.2, -1.1);
+            scene.add(shade);
+            windowShades.push({ mesh: shade, s });
+            const glass = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.6, 1.4), matGlass);
+            glass.position.set(xc, 1.2, -1.1);
+            scene.add(glass);
+            box(xc - T/2, xc + T/2, doorHeight, H, doorZ - doorWidth/2, doorZ + doorWidth/2, matWall);
+        }
+
+        // ===== КОРИДОРЫ (вдоль боков офиса, ведут вперёд в зал) =====
+        let leftHallLight = null, rightHallLight = null;
+        for (const s of [-1, 1]) {
+            const inner = s * OX, outer = s * CORR_OUT;
+            const c0 = Math.min(inner, outer), c1 = Math.max(inner, outer);
+            floorBox(c0, c1, -OZ, FRONT_Z, matHallFloor);
+            ceilBox(c0, c1, -OZ, FRONT_Z, matHallCeil);
+            wallX(outer, -OZ, FRONT_Z, matHallWall);
+            wallZ(FRONT_Z, c0, c1, matHallWall);
+
+            const light = new THREE.PointLight(0xffcc66, 0, 6.5, 1.4);
+            light.castShadow = true;
+            light.shadow.mapSize.set(512, 512);
+            light.position.set(s * 2.15, 1.5, 0);
+            scene.add(light);
+            if (s < 0) leftHallLight = light; else rightHallLight = light;
+        }
+
+        // ===== ЗАЛ (перед офисом) =====
+        floorBox(-3.2, 3.2, -7.5, -OZ, matHallFloor);
+        ceilBox(-3.2, 3.2, -7.5, -OZ, matHallCeil);
+        wallX(-3.2, -7.5, -6.4, matHallWall);
+        wallX(-3.2, -5.0, -OZ, matHallWall);          // левая стена
+        wallX(3.2, -7.5, -7.2, matHallWall);          // правая стена до проёма в W/C
+        wallX(3.2, -6.4, -OZ, matHallWall);           // правая стена после проёма
+        wallZ(-OZ, -3.2, -2.6, matHallWall);          // ближняя стена, левый угол
+        wallZ(-OZ, 2.6, 3.2, matHallWall);            // ближняя стена, правый угол
+        // проходы из коридоров в зал: между -2.6..-1.7 и 1.7..2.6 стены нет
+        wallZ(-7.5, -3.2, -2.8, matHallWall);         // дальняя стена, левая часть
+        wallZ(-7.5, -1.0, 3.2, matHallWall);          // дальняя стена, правая часть (проём в сцену между -2.8 и -1.0)
+
+        // ===== СЕРВИС (слева от зала, второй щиток) =====
+        floorBox(-5.6, -3.2, -6.9, -4.0, matHallFloor);
+        ceilBox(-5.6, -3.2, -6.9, -4.0, matHallCeil);
+        wallX(-5.6, -6.9, -4.0, matHallWall);
+        wallZ(-6.9, -5.6, -3.2, matHallWall);
+        wallZ(-4.0, -5.6, -3.2, matHallWall);
+        const svcBox = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.45, 0.5), matDark);
+        svcBox.position.set(-5.52, 1.25, -5.45);
+        scene.add(svcBox);
+        const svcSwitch = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.12, 0.05), new THREE.MeshPhysicalMaterial({ color: 0xaa2222, roughness: 0.2, clearcoat: 1 }));
+        svcSwitch.position.set(-5.47, 1.2, -5.45);
+        scene.add(svcSwitch);
+
+        // ===== СЦЕНА (за дальней стеной зала, слева) =====
+        floorBox(-3.2, -0.6, -10, -7.5, matHallFloor);
+        box(-3.1, -0.7, 0, 0.3, -9.9, -8.2, matStage);
+        ceilBox(-3.2, -0.6, -10, -7.5, matHallCeil);
+        wallX(-3.2, -10, -7.5, matHallWall);
+        wallX(-0.6, -10, -7.5, matHallWall);
+        wallZ(-10, -3.2, -0.6, matHallWall);
+
+        // ===== W/C (за правой стеной зала, в дальнем углу) =====
+        floorBox(3.2, 4.6, -8.4, -5.6, matHallFloor);
+        ceilBox(3.2, 4.6, -8.4, -5.6, matHallCeil);
+        wallX(3.2, -8.4, -7.2, matHallWall);          // левая стена до проёма из зала
+        wallX(3.2, -6.4, -5.6, matHallWall);          // левая стена после проёма
+        wallX(4.6, -8.4, -5.6, matHallWall);          // дальняя стена
+        wallZ(-8.4, 3.2, 4.6, matHallWall);           // задняя стена
+        wallZ(-5.6, 3.2, 4.6, matHallWall);           // передняя стена
+
+        // ===== ВЕНТИЛЯЦИЯ ПО ПОТОЛКУ =====
+        // участок 1: из люка офиса в сторону зала
+        box(-0.25, 0.25, DUCT_Y0, DUCT_Y1, -7.0, -1.85, matDuct);
+        // участок 2: поворот направо, через проём в W/C
+        box(-0.25, 4.6, DUCT_Y0, DUCT_Y1, -7.0, -6.6, matDuct);
+        // дыра в потолке офиса под люком
+        const holeMesh = new THREE.Mesh(new THREE.PlaneGeometry(VENT.s, VENT.s), matHole);
+        holeMesh.rotation.x = Math.PI / 2;
+        holeMesh.position.set(VENT.x, H - 0.005, VENT.z);
+        scene.add(holeMesh);
+
+        // ===== ЛЮК (задвижка) =====
+        let ventClosed = 0; // 0 = открыт, 1 = закрыт
+        const shutterMat = new THREE.MeshStandardMaterial({ color: 0x3a3a3a, roughness: 0.45, metalness: 0.65 });
+        const ventFrameMat = new THREE.MeshStandardMaterial({ color: 0x222222, roughness: 0.5, metalness: 0.4 });
+        const vf = new THREE.Mesh(new THREE.BoxGeometry(VENT.s + 0.08, 0.04, VENT.s + 0.08), ventFrameMat);
+        vf.position.set(VENT.x, H - 0.02, VENT.z);
+        scene.add(vf);
+
+        const ventShutter = new THREE.Mesh(new THREE.BoxGeometry(VENT.s * 0.92, 0.035, VENT.s * 0.92), shutterMat);
+        ventShutter.position.set(VENT.x, H - 0.03, VENT.z);
+        ventShutter.castShadow = true;
+        scene.add(ventShutter);
+
+        const shutterOutline = new THREE.Mesh(new THREE.BoxGeometry(VENT.s * 0.96, 0.02, VENT.s * 0.96), matOutline);
+        shutterOutline.position.set(VENT.x, H - 0.025, VENT.z);
+        scene.add(shutterOutline);
+
+        const grateMat = new THREE.MeshStandardMaterial({ color: 0x333333, roughness: 0.5, metalness: 0.4 });
+        for (let i = -2; i <= 2; i++) {
+            const bar = new THREE.Mesh(new THREE.BoxGeometry(VENT.s * 0.85, 0.02, 0.025), grateMat);
+            bar.position.set(VENT.x, H - 0.055, VENT.z + i * 0.08);
+            scene.add(bar);
+        }
+
+        function updateVentShutter() {
+            const openOffset = (1 - ventClosed) * (VENT.s * 0.85);
+            ventShutter.position.z = VENT.z + openOffset;
+            shutterOutline.position.z = VENT.z + openOffset;
+        }
+        updateVentShutter();
+
+        // ===== КНОПКА НА ПОТОЛКЕ (открывает/закрывает люк) =====
+        let ventTarget = 0;
+        let ventCd = 0;
+        function setVentTarget(v) { if (v !== ventTarget && ventCd <= 0) { ventTarget = v; ventCd = 2; } }   // куда должна уехать задвижка: 0 = открыта, 1 = закрыта
+        const ceilBtnGroup = new THREE.Group();
+        const ceilBtnOutline = new THREE.Mesh(new THREE.CylinderGeometry(0.095, 0.095, 0.012, 16), matOutline);
+        ceilBtnOutline.position.set(0, H - 0.006, 0);
+        ceilBtnGroup.add(ceilBtnOutline);
+        const ceilBtn = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, 0.03, 16), matBtnOff.clone());
+        ceilBtn.position.set(0, H - 0.02, 0);
+        ceilBtnGroup.add(ceilBtn);
+        ceilBtnGroup.position.set(0, 0, 1.45);
+        scene.add(ceilBtnGroup);
+        ceilBtn.userData = { type: 'ventbtn' };
+
+        // плавное движение задвижки к цели
+        function stepVent(dt) {
+            const before = ventClosed;
+            ventClosed += (ventTarget - ventClosed) * Math.min(1, dt * 4);
+            if (Math.abs(ventClosed - before) > 0.0001) updateVentShutter();
+        }
+
+        // ===== ДВЕРИ (металлические, в проёмах офиса) =====
+        function makeDoorFrame(side) {
+            const group = new THREE.Group();
+            const x = side === 'left' ? -OX : OX;
+            const postL = new THREE.Mesh(new THREE.BoxGeometry(0.14, doorHeight, 0.14), matDoorFrame);
+            postL.position.set(0, doorHeight / 2, -doorWidth / 2);
+            group.add(postL);
+            const postR = new THREE.Mesh(new THREE.BoxGeometry(0.14, doorHeight, 0.14), matDoorFrame);
+            postR.position.set(0, doorHeight / 2, doorWidth / 2);
+            group.add(postR);
+            const top = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.14, doorWidth + 0.14), matDoorFrame);
+            top.position.set(0, doorHeight + 0.07, 0);
+            group.add(top);
+            group.position.set(x, 0, doorZ);
+            scene.add(group);
+        }
+        makeDoorFrame('left');
+        makeDoorFrame('right');
+
+        function makeMetalDoor(side) {
+            const group = new THREE.Group();
+            const door = new THREE.Mesh(new THREE.BoxGeometry(0.1, doorHeight, doorWidth + 0.08), matMetalDoor);
+            door.receiveShadow = true;
+            group.add(door);
+            for (let i = 0; i < 5; i++) {
+                const rib = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.04, doorWidth + 0.1), matRib);
+                rib.position.y = -doorHeight / 2 + 0.25 + i * 0.3;
+                group.add(rib);
+            }
+            const x = side === 'left' ? -OX + 0.06 : OX - 0.06;
+            group.position.set(x, doorHeight * 1.5, doorZ);
+            scene.add(group);
+            return group;
+        }
+        const doorLeft = makeMetalDoor('left');
+        const doorRight = makeMetalDoor('right');
+        let doorLeftProgress = 0, doorRightProgress = 0;
+        const doorOpenY = doorHeight * 1.5;
+        const doorClosedY = doorHeight / 2;
+
+        // ===== ПАНЕЛИ С РЫЧАГАМИ И КНОПКАМИ =====
+        function makeControlPanel(side) {
+            const group = new THREE.Group();
+            const isLeft = side === 'left';
+
+            const panel = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.9, 0.5), matPanel);
+            panel.position.set(0, 1.15, 0);
+            group.add(panel);
+
+            const leverBase = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.14, 0.2), matDark);
+            leverBase.position.set(0.07, 1.38, 0.12);
+            group.add(leverBase);
+
+            const leverPivot = new THREE.Group();
+            leverPivot.position.set(0.10, 1.38, 0.12);
+
+            const leverRod = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.028, 0.40, 8), matLever);
+            leverRod.rotation.z = Math.PI / 2;
+            leverRod.position.x = 0.17;
+            leverPivot.add(leverRod);
+
+            const leverOutline = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.11, 0.22), matOutline);
+            leverOutline.position.set(0.36, 0, 0);
+            leverPivot.add(leverOutline);
+
+            const leverHandle = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.08, 0.18), matLeverHandle);
+            leverHandle.position.set(0.36, 0, 0);
+            leverPivot.add(leverHandle);
+
+            // невидимая увеличенная зона захвата рычага
+            const leverHit = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.24, 0.3), new THREE.MeshBasicMaterial({ visible: false }));
+            leverHit.position.set(0.36, 0, 0);
+            leverPivot.add(leverHit);
+
+            leverPivot.rotation.z = 0;
+            group.add(leverPivot);
+
+            const btnOutline = new THREE.Mesh(new THREE.CylinderGeometry(0.095, 0.095, 0.045, 16), matOutline);
+            btnOutline.rotation.z = Math.PI / 2;
+            btnOutline.position.set(0.07, 0.92, -0.15);
+            group.add(btnOutline);
+
+            const btn = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.075, 0.06, 16), matBtnOff.clone());
+            btn.rotation.z = Math.PI / 2;
+            btn.position.set(0.08, 0.92, -0.15);
+            group.add(btn);
+
+            const plate = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.09, 0.2), matDark);
+            plate.position.set(0.06, 0.76, -0.15);
+            group.add(plate);
+
+            // панель стоит ближе к стене со стороны фронта, ниже дверного проёма не заходит
+            const wallX = isLeft ? -OX + 0.05 : OX - 0.05;
+            const panelZ = 2.45;
+            group.position.set(wallX, 0, panelZ);
+            group.rotation.y = isLeft ? 0 : Math.PI;
+
+            scene.add(group);
+            return { group, leverPivot, leverHandle, leverHit, btn, side, progress: 0 };
+        }
+        const panelLeft = makeControlPanel('left');
+        const panelRight = makeControlPanel('right');
+
+        // ===== МОНИТОРЫ И СТОЛ =====
+        const monitorScreens = [];
+        function makeMonitor(x, y, z, w = 0.55, h = 0.4) {
+            const g = new THREE.Group();
+            const screen = new THREE.Mesh(new THREE.BoxGeometry(w, h, 0.03), matScreen);
+            monitorScreens.push(screen);
+            g.add(screen);
+            const frame = new THREE.Mesh(new THREE.BoxGeometry(w + 0.04, h + 0.04, 0.04), matDark);
+            frame.position.z = -0.01;
+            g.add(frame);
+            const stand = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.12, 0.08), matDark);
+            stand.position.y = -h / 2 - 0.06;
+            g.add(stand);
+            g.position.set(x, y, z);
+            scene.add(g);
+        }
+
+        const deskGroup = new THREE.Group();
+        const deskTop = new THREE.Mesh(new THREE.BoxGeometry(2.5, 0.08, 0.95), matDesk);
+        deskTop.position.set(0, 0.78, 0.15);
+        deskGroup.add(deskTop);
+        [[-1.15, 0.52], [1.15, 0.52], [-1.15, -0.22], [1.15, -0.22]].forEach(([x, z]) => {
+            const leg = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.78, 0.08), matDark);
+            leg.position.set(x, 0.39, z);
+            deskGroup.add(leg);
+        });
+        const frontPanelDesk = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.55, 0.05), matDark);
+        frontPanelDesk.position.set(0, 0.35, 0.58);
+        deskGroup.add(frontPanelDesk);
+        scene.add(deskGroup);
+
+        makeMonitor(-0.72, 1.12, -0.05, 0.52, 0.37);
+        makeMonitor(0, 1.16, -0.12, 0.60, 0.42);
+        makeMonitor(0.72, 1.12, -0.05, 0.52, 0.37);
+
+        const seat = new THREE.Mesh(new THREE.BoxGeometry(0.58, 0.08, 0.58), matChair);
+        seat.position.set(0, 0.48, 2.55);
+        scene.add(seat);
+        const back = new THREE.Mesh(new THREE.BoxGeometry(0.58, 0.58, 0.07), matChair);
+        back.position.set(0, 0.80, 2.82);
+        scene.add(back);
+
+        const fanHead = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.14, 0.06, 16), matDark);
+        fanHead.rotation.x = Math.PI / 2;
+        fanHead.position.set(0.98, 1.15, 0.25);
+        scene.add(fanHead);
+
+        // ===== СВЕТ =====
+        scene.add(new THREE.AmbientLight(0x404040, 0.35));
+
+        const mainLight = new THREE.DirectionalLight(0xe8e0d0, 0.7);
+        mainLight.position.set(0.2, 5.0, 1.2);
+        scene.add(mainLight);
+
+        const fill = new THREE.DirectionalLight(0x888888, 0.22);
+        fill.position.set(-1.2, 2.8, 3.2);
+        scene.add(fill);
+
+        // лампочка на потолке офиса
+        const lampGroup = new THREE.Group();
+        const lampBase = new THREE.Mesh(
+            new THREE.CylinderGeometry(0.12, 0.16, 0.06, 12),
+            new THREE.MeshStandardMaterial({ color: 0x333333, roughness: 0.6, metalness: 0.4 })
+        );
+        lampBase.position.y = H - 0.04;
+        lampGroup.add(lampBase);
+
+        const bulbMat = new THREE.MeshStandardMaterial({
+            color: 0xfff2cc,
+            emissive: 0xffeebb,
+            emissiveIntensity: 2.2,
+            roughness: 0.3
+        });
+        const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.09, 16, 12), bulbMat);
+        bulb.position.y = H - 0.16;
+        lampGroup.add(bulb);
+
+        const ring = new THREE.Mesh(
+            new THREE.TorusGeometry(0.11, 0.015, 8, 20),
+            new THREE.MeshStandardMaterial({ color: 0x444444, metalness: 0.5, roughness: 0.4 })
+        );
+        ring.rotation.x = Math.PI / 2;
+        ring.position.y = H - 0.1;
+        lampGroup.add(ring);
+
+        lampGroup.position.set(0, 0, 0.7);
+        scene.add(lampGroup);
+
+        const officeLamp = new THREE.PointLight(0xfff0d0, 4.8, 9, 1.6);
+        officeLamp.position.set(0, H - 0.2, 0.7);
+        scene.add(officeLamp);
+
+        const deskLamp = new THREE.PointLight(0xaaccff, 0.35, 3.5, 2);
+        deskLamp.position.set(-0.95, 1.32, 0.25);
+        scene.add(deskLamp);
+
+        // ===== ВЗАИМОДЕЙСТВИЕ =====
+        const raycaster = new THREE.Raycaster();
+        const pointer = new THREE.Vector2();
+        let activeLever = null;
+        let activeButton = null;
+        let activeVent = false;
+
+        const interactables = [];
+        [panelLeft, panelRight].forEach(p => {
+            p.leverHit.userData = { type: 'lever', panel: p };
+            p.leverHandle.userData = { type: 'lever', panel: p };
+            p.btn.userData = { type: 'button', panel: p };
+            interactables.push(p.leverHit, p.btn);
+        });
+        ventShutter.userData = { type: 'vent' };
+        shutterOutline.userData = { type: 'vent' };
+        interactables.push(ventShutter, shutterOutline, ceilBtn);
+        monitorScreens.forEach(s => {
+            s.userData = { type: 'monitor' };
+            interactables.push(s);
+        });
+
+        // ===== ТУМБЛЕР НА СТОЛЕ (показывает, где аниматроники) =====
+        let zonesOn = false;
+        const zonesEl = document.getElementById('zones');
+        const zonesList = document.getElementById('zones-list');
+        const tumblerPivot = new THREE.Group();
+        tumblerPivot.position.set(0.85, 0.42, 0.63);
+        scene.add(tumblerPivot);
+        const tumblerBase = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.06, 0.04), matDark);
+        tumblerPivot.add(tumblerBase);
+        const tumblerArmPivot = new THREE.Group();
+        tumblerArmPivot.position.set(0, 0, 0.02);
+        tumblerPivot.add(tumblerArmPivot);
+        const tumblerArm = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.08, 0.02), matLever);
+        tumblerArm.position.y = 0.04;
+        tumblerArmPivot.add(tumblerArm);
+        const tumblerHit = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.1, 0.06), new THREE.MeshBasicMaterial({ visible: false }));
+        tumblerHit.position.y = 0.05;
+        tumblerHit.userData = { type: 'tumbler' };
+        tumblerArmPivot.add(tumblerHit);
+        interactables.push(tumblerHit);
+
+        function setZones(on) {
+            zonesOn = on;
+            tumblerArmPivot.rotation.x = on ? -0.5 : 0.5;
+            zonesEl.style.display = on ? 'block' : 'none';
+        }
+
+        // зона по координатам
+        function zoneOf(p) {
+            if (p.y > 1.2 && p.x > -0.3 && p.x < 4.7 && p.z < -1.8 && p.z > -7.2) return 'Вентиляция';
+            if (p.x < -3.2 && p.x > -5.7 && p.z > -6.9 && p.z < -4.0) return 'Сервис';
+            if (p.x > 3.2) return 'W/C';
+            if (p.z < -7.5 && p.x < -0.6) return 'Сцена';
+            if (p.z <= -2.75 && p.z >= -7.5 && Math.abs(p.x) <= 3.2) return 'Зал';
+            if (Math.abs(p.x) > 1.7 && Math.abs(p.x) <= 2.6) return p.x < 0 ? 'Коридор Л' : 'Коридор П';
+            return 'Офис';
+        }
+        function updateZones() {
+            zonesList.innerHTML = animatronics.map(a => '<div class="zone-row">' + a.name + ': ' + zoneOf(a.group.position) + '</div>').join('');
+        }
+
+        // ===== ТУМБЛЕР ИИ (справа на столе) =====
+        let aiOff = false;
+        const aiPivot = new THREE.Group();
+        aiPivot.position.set(1.2, 0.42, 0.63);
+        scene.add(aiPivot);
+        aiPivot.add(new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.06, 0.04), matDark));
+        const aiArmPivot = new THREE.Group();
+        aiArmPivot.position.set(0, 0, 0.02);
+        aiPivot.add(aiArmPivot);
+        const aiArm = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.08, 0.02), matLever);
+        aiArm.position.y = 0.04;
+        aiArmPivot.add(aiArm);
+        const aiHit = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.1, 0.06), new THREE.MeshBasicMaterial({ visible: false }));
+        aiHit.position.y = 0.05;
+        aiHit.userData = { type: 'aitumbler' };
+        aiArmPivot.add(aiHit);
+        interactables.push(aiHit);
+        const aiStateEl = document.getElementById('ai-state');
+        function setAiOff(off) {
+            aiOff = off;
+            aiArmPivot.rotation.x = off ? -0.5 : 0.5;
+            aiStateEl.style.display = off ? 'block' : 'none';
+        }
+        setAiOff(false);
+
+        // ===== ЩИТОК ЗА СПИНОЙ (POWER OFF/ON) =====
+        const powerBox = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.45, 0.05), matDark);
+        powerBox.position.set(0.05, 1.35, 3.03);
+        scene.add(powerBox);
+        const plateCanvas = document.createElement('canvas');
+        plateCanvas.width = 256;
+        plateCanvas.height = 128;
+        const pctx = plateCanvas.getContext('2d');
+        pctx.fillStyle = '#111';
+        pctx.fillRect(0, 0, 256, 128);
+        pctx.fillStyle = '#ddd';
+        pctx.textAlign = 'center';
+        pctx.font = 'bold 26px monospace';
+        pctx.fillText('POWER', 128, 36);
+        pctx.font = '20px monospace';
+        pctx.fillText('OFF', 56, 110);
+        pctx.fillText('ON', 200, 110);
+        const plate = new THREE.Mesh(
+            new THREE.PlaneGeometry(0.4, 0.2),
+            new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(plateCanvas) })
+        );
+        plate.position.set(0.05, 1.45, 2.965);
+        plate.rotation.y = Math.PI;
+        scene.add(plate);
+        const powerLeverPivot = new THREE.Group();
+        powerLeverPivot.position.set(0.05, 1.2, 2.96);
+        scene.add(powerLeverPivot);
+        const powerArm = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.03, 0.14), matLever);
+        powerArm.position.z = -0.07;
+        powerLeverPivot.add(powerArm);
+        const powerHandle = new THREE.Mesh(new THREE.SphereGeometry(0.03, 8, 6), matLeverHandle);
+        powerHandle.position.z = -0.14;
+        powerLeverPivot.add(powerHandle);
+        const powerHit = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.1, 0.2), new THREE.MeshBasicMaterial({ visible: false }));
+        powerHit.position.z = -0.1;
+        powerHit.userData = { type: 'powerlever' };
+        powerLeverPivot.add(powerHit);
+        interactables.push(powerHit);
+
+        let blackoutDone = false;
+        let savedPower = 0;
+        function setPowerLever(on) { powerLeverPivot.rotation.x = on ? -0.6 : 0.6; }
+        function applyPowerOff() {
+            if (!powerOut) savedPower = Math.max(0, power - 1);
+            powerOut = true;
+            power = 0;
+            leftHallLight.intensity = 0;
+            rightHallLight.intensity = 0;
+            officeLamp.intensity = 0;
+            mainLight.intensity = 0.05;
+            bulbMat.emissiveIntensity = 0;
+            powerFill.style.width = '0%';
+            powerText.textContent = '0%';
+            setPowerLever(false);
+            doorLeftProgress = 0;
+            doorRightProgress = 0;
+            panelLeft.progress = 0;
+            panelRight.progress = 0;
+            panelLeft.leverPivot.rotation.z = 0;
+            panelRight.leverPivot.rotation.z = 0;
+        }
+        function applyPowerOn() {
+            powerOut = false;
+            power = savedPower;
+            officeLamp.intensity = 4.8;
+            mainLight.intensity = 0.7;
+            bulbMat.emissiveIntensity = 2.2;
+            setPowerLever(true);
+        }
+        function triggerBlackout() {
+            blackoutDone = true;
+            applyPowerOff();
+            doorLeftProgress = 0;
+            doorRightProgress = 0;
+            panelLeft.progress = 0;
+            panelRight.progress = 0;
+            panelLeft.leverPivot.rotation.z = 0;
+            panelRight.leverPivot.rotation.z = 0;
+        }
+        setPowerLever(true);
+
+        // ===== ПОВОРОТ НА 180 =====
+        let turnTarget = 0, turnCur = 0, turnRecentering = false;
+        const turnBtn = document.getElementById('turn-btn');
+        turnBtn.addEventListener('click', () => { if (botMode && !botActing) return; turnTarget = turnTarget ? 0 : Math.PI; turnRecentering = true; });
+        const noSignalEl = document.getElementById('nosignal');
+
+        function getPointerPos(e) {
+            const rect = renderer.domElement.getBoundingClientRect();
+            const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+            const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+            pointer.x = ((clientX - rect.left) / rect.width) * 2 - 1;
+            pointer.y = -((clientY - rect.top) / rect.height) * 2 + 1;
+            return { clientX, clientY };
+        }
+
+        function resetInteraction() {
+            if (activeButton) {
+                activeButton.btn.material = matBtnOff;
+                if (activeButton.side === 'left') leftHallLight.intensity = 0;
+                else rightHallLight.intensity = 0;
+                activeButton = null;
+            }
+            activeLever = null;
+            activeVent = false;
+            interactionActive = false;
+            isLooking = false;
+        }
+
+        function onPointerDown(e) {
+            const { clientX, clientY } = getPointerPos(e);
+            if (botMode) {
+                if (povOn) {
+                    isTouch = e.pointerType === 'touch';
+                    lookStart(clientX, clientY);
+                }
+                return;
+            }
+            resetInteraction();
+            raycaster.setFromCamera(pointer, camera);
+            const hits = raycaster.intersectObjects(interactables, false);
+
+            if (hits.length > 0) {
+                const obj = hits[0].object;
+                const type = obj.userData.type;
+                if (type === 'lever' && !powerOut) {
+                    interactionActive = true;
+                    activeLever = obj.userData.panel;
+                    lastX = clientX; lastY = clientY;
+                } else if (type === 'button' && !powerOut) {
+                    interactionActive = true;
+                    activeButton = obj.userData.panel;
+                    activeButton.btn.material = matBtnOn;
+                    if (activeButton.side === 'left') leftHallLight.intensity = 2.8;
+                    else rightHallLight.intensity = 2.8;
+                } else if (type === 'vent') {
+                    interactionActive = true;
+                    activeVent = ventCd <= 0;
+                    if (activeVent) ventCd = 2;
+                    lastX = clientX; lastY = clientY;
+                } else if (type === 'tumbler') {
+                    setZones(!zonesOn);
+                    if (zonesOn) updateZones();
+                } else if (type === 'aitumbler') {
+                    setAiOff(!aiOff);
+                } else if (type === 'powerlever') {
+                    if (turnCur > Math.PI / 2) {
+                        if (powerOut) applyPowerOn();
+                        else applyPowerOff();
+                    }
+                } else if (type === 'ventbtn') {
+                    setVentTarget(ventTarget > 0.5 ? 0 : 1);
+                } else if (type === 'monitor' && !maskOn) {
+                    openCams();
+                }
+                e.preventDefault();
+                return;
+            }
+
+            isTouch = e.pointerType === 'touch';
+            lookStart(clientX, clientY);
+        }
+
+        function onPointerMove(e) {
+            const { clientX, clientY } = getPointerPos(e);
+
+            if (activeLever) {
+                const dy = clientY - lastY;
+                const dx = clientX - lastX;
+                let delta = dy * 0.0075;
+                delta += dx * 0.0045 * (activeLever.side === 'left' ? 1 : -1);
+                activeLever.progress = Math.max(0, Math.min(1, activeLever.progress + delta));
+                activeLever.leverPivot.rotation.z = -activeLever.progress * 1.3;
+                if (activeLever.side === 'left') doorLeftProgress = activeLever.progress;
+                else doorRightProgress = activeLever.progress;
+                lastX = clientX; lastY = clientY;
+                return;
+            }
+
+            if (activeVent) {
+                const dy = clientY - lastY;
+                ventClosed = Math.max(0, Math.min(1, ventClosed + dy * 0.012));
+                ventTarget = ventClosed;
+                updateVentShutter();
+                lastX = clientX; lastY = clientY;
+                return;
+            }
+
+            if (activeButton) return;
+
+            lookMove(clientX, clientY);
+        }
+
+        function onPointerUp() {
+            resetInteraction();
+            lookEnd();
+        }
+
+        renderer.domElement.addEventListener('pointerdown', onPointerDown);
+        window.addEventListener('pointermove', onPointerMove);
+        window.addEventListener('pointerup', onPointerUp);
+        window.addEventListener('pointercancel', onPointerUp);
+
+        // ===== ДВЕРИ: ИНЕРЦИЯ И УДАР =====
+        let doorLeftShown = 0, doorRightShown = 0, shakeT = 0;
+        function updateDoors(dt) {
+            const k = Math.min(1, dt * 10);
+            const prevL = doorLeftShown, prevR = doorRightShown;
+            doorLeftShown  += (doorLeftProgress  - doorLeftShown)  * k;
+            doorRightShown += (doorRightProgress - doorRightShown) * k;
+            if ((prevL < 0.95 && doorLeftShown >= 0.95) || (prevR < 0.95 && doorRightShown >= 0.95)) shakeT = 0.25;
+            shakeT = Math.max(0, shakeT - dt);
+            doorLeft.position.y  = doorOpenY + (doorClosedY - doorOpenY) * doorLeftShown;
+            doorRight.position.y = doorOpenY + (doorClosedY - doorOpenY) * doorRightShown;
+        }
+
+        function updateCameraRotation() {
+            camera.rotation.order = 'YXZ';
+            camera.rotation.y = yaw + turnCur;
+            camera.rotation.z = 0;
+            camera.rotation.x = pitch + (Math.random() - 0.5) * Math.max(0, shakeT) * 0.12;
+        }
+
+        // ===== ЭНЕРГИЯ И КИСЛОРОД =====
+        let power = 100;
+        let o2 = 100;
+        let lastTime = performance.now();
+        let powerOut = false;
+
+        const powerFill = document.getElementById('power-fill');
+        const powerText = document.getElementById('power-text');
+        const o2Fill = document.getElementById('o2-fill');
+        const o2Text = document.getElementById('o2-text');
+        const usageDots = [
+            document.getElementById('u1'),
+            document.getElementById('u2'),
+            document.getElementById('u3'),
+            document.getElementById('u4')
+        ];
+
+        function getUsage() {
+            let u = 1;
+            if (doorLeftShown > 0.85) u += 1;
+            if (doorRightShown > 0.85) u += 1;
+            if (leftHallLight.intensity > 0.5) u += 1;
+            if (rightHallLight.intensity > 0.5) u += 1;
+            return Math.min(4, u);
+        }
+
+        function updateHUD(dt) {
+            if (!gameStarted) return;
+            if (powerOut) {
+                if (ventClosed > 0.85) o2 = Math.max(0, o2 - 5 * dt);
+                else o2 = Math.min(100, o2 + 3 * dt);
+                o2Fill.style.width = o2 + '%';
+                o2Text.textContent = Math.ceil(o2) + '%';
+                return;
+            }
+
+            const usage = getUsage();
+            const drainRates = [0, 0.12, 0.28, 0.45, 0.65];
+            power -= drainRates[usage] * dt;
+            if (power < 0) applyPowerOff();
+
+            // кислород: падает при закрытом люке, восстанавливается при открытом
+            if (ventClosed > 0.85) {
+                o2 -= 5 * dt;
+                if (o2 < 0) o2 = 0;
+            } else {
+                o2 = Math.min(100, o2 + 3 * dt);
+            }
+
+            powerFill.style.width = power + '%';
+            powerText.textContent = Math.ceil(power) + '%';
+            powerFill.classList.toggle('low', power < 30 && power >= 15);
+            powerFill.classList.toggle('critical', power < 15);
+
+            o2Fill.style.width = o2 + '%';
+            o2Text.textContent = Math.ceil(o2) + '%';
+            o2Fill.classList.toggle('low', o2 < 30 && o2 >= 15);
+            o2Fill.classList.toggle('critical', o2 < 15);
+
+            for (let i = 0; i < 4; i++) {
+                usageDots[i].classList.remove('on', 'high', 'crit');
+                if (i < usage) {
+                    usageDots[i].classList.add('on');
+                    if (usage >= 4) usageDots[i].classList.add('crit');
+                    else if (usage >= 3) usageDots[i].classList.add('high');
+                }
+            }
+        }
+
+        // ===== ЧАСЫ НОЧИ (12 AM → 6 AM) =====
+        const HOUR_SECONDS = 64.3; // 90 / 1.4: часы идут в 1.4 раза быстрее
+        const NIGHT_HOURS = 6;
+        let nightTime = 0;
+        let nightOver = false;
+        let nightHour = 0;
+        const clockEl = document.getElementById('clock');
+
+        function updateClock(dt) {
+            if (nightOver || !gameStarted) return;
+            nightTime += dt;
+            const hour = Math.floor(nightTime / HOUR_SECONDS);
+            nightHour = hour;
+            if (nightNum === 1 && hour >= 4 && !blackoutDone) triggerBlackout();
+            if (hour >= NIGHT_HOURS) {
+                nightOver = true;
+                showEnd('6:00 AM', 'Ночь пережита. Ты выжил.');
+                clockEl.textContent = '6:00 AM';
+                clockEl.classList.add('done');
+                return;
+            }
+            const h = hour === 0 ? 12 : hour;
+            clockEl.textContent = h + ':00 AM';
+        }
+
+        // ===== КАМЕРЫ =====
+        const camViews = [
+            { name: 'CAM 1 • Коридор Л', pos: [-2.15, 1.25, 2.4],  target: [-2.15, 1.1, -3.5] },
+            { name: 'CAM 2 • Коридор П', pos: [2.15, 1.25, 2.4],   target: [2.15, 1.1, -3.5] },
+            { name: 'CAM 3 • Вентиляция', pos: [0, H - 0.22, -2.6], target: [0, H - 0.22, -7.0] },
+            { name: 'CAM 4 • Зал',      pos: [0.8, 1.3, -3.2],    target: [-0.5, 1.0, -7.2] },
+            { name: 'CAM 5 • Сцена',    pos: [-1.9, 1.3, -6.3],   target: [-2.0, 1.0, -9.5] },
+            { name: 'CAM 6 • W/C',      pos: [2.4, 1.3, -6.8],    target: [4.4, 1.0, -7.0] }
+        ];
+        let camOpen = false, camIndex = 0;
+
+        // тусклый "ночной" свет в точке камеры
+        const camLight = new THREE.PointLight(0xccffcc, 0, 10, 1);
+        scene.add(camLight);
+
+        const camUI = document.getElementById('cam-ui');
+        const camLabel = document.getElementById('cam-label');
+        const camMap = document.getElementById('cam-map');
+        const mapToggle = document.getElementById('map-toggle');
+        const normalCamPos = new THREE.Vector3(0, 1.28, 2.35);
+
+        function setCam(i) {
+            camIndex = i;
+            camLabel.textContent = camViews[i].name;
+            camUI.querySelectorAll('[data-cam]').forEach(b => b.classList.toggle('active', +b.dataset.cam === i));
+        }
+        function openCams() {
+            camOpen = true;
+            camUI.style.display = 'flex';
+            document.getElementById('hint').style.display = 'none';
+            document.getElementById('canvas-container').classList.add('night');
+            setCam(camIndex);
+        }
+        function closeCams() {
+            camOpen = false;
+            camUI.style.display = 'none';
+            document.getElementById('hint').style.display = '';
+            document.getElementById('canvas-container').classList.remove('night');
+            camLight.intensity = 0;
+        }
+        camUI.querySelectorAll('[data-cam]').forEach(b => b.addEventListener('click', () => { if (botMode && !botActing) return; setCam(+b.dataset.cam); }));
+        document.getElementById('cam-exit').addEventListener('click', () => { if (botMode && !botActing) return; closeCams(); });
+        mapToggle.addEventListener('click', () => {
+            if (botMode && !botActing) return;
+            const vent = camMap.classList.toggle('vent-mode');
+            mapToggle.textContent = vent ? 'ВЕНТИЛЯЦИЯ' : 'ЗДАНИЕ';
+        });
+
+        // ===== АНИМАТРОНИКИ =====
+        let gameStarted = false;
+        let botOn = false;
+        let botMode = false;
+        let povOn = false;
+        let nightNum = 1;
+        let gameEnded = false;
+        const gameOverEl = document.getElementById('gameover');
+        const goTitle = document.getElementById('go-title');
+        const goText = document.getElementById('go-text');
+        document.getElementById('go-restart').addEventListener('click', () => location.reload());
+        const botToggle = document.getElementById('bot-toggle');
+        botToggle.addEventListener('click', () => { botOn = !botOn; botToggle.textContent = botOn ? 'БОТ' : 'ИГРОК'; });
+        document.querySelectorAll('#menu [data-night]').forEach(b => b.addEventListener('click', () => {
+            nightNum = +b.dataset.night;
+            botMode = botOn;
+            gameStarted = true;
+            document.getElementById('menu').style.display = 'none';
+        }));
+
+        function showEnd(title, text) {
+            if (gameEnded) return;
+            gameEnded = true;
+            goTitle.textContent = title;
+            goText.textContent = text;
+            camUI.style.display = 'none';
+            document.getElementById('canvas-container').classList.remove('night');
+            gameOverEl.style.display = 'flex';
+        }
+
+        function makeAnimatronicOld(bodyColor, accentColor, withBeak) {
+            const g = new THREE.Group();
+            const bodyMat = new THREE.MeshStandardMaterial({ color: bodyColor, roughness: 0.7 });
+            const accMat = new THREE.MeshStandardMaterial({ color: accentColor, roughness: 0.6 });
+            const eyeMat = new THREE.MeshStandardMaterial({ color: 0xffee66, emissive: 0xffdd33, emissiveIntensity: 1.5 });
+            const body = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.7, 0.3), bodyMat);
+            body.position.y = 0.75;
+            g.add(body);
+            const head = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.34, 0.32), bodyMat);
+            head.position.y = 1.3;
+            g.add(head);
+            const earL = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.26, 0.08), accMat);
+            earL.position.set(-0.12, 1.6, 0);
+            g.add(earL);
+            const earR = earL.clone();
+            earR.position.x = 0.12;
+            g.add(earR);
+            for (const x of [-0.09, 0.09]) {
+                const eye = new THREE.Mesh(new THREE.SphereGeometry(0.035, 8, 6), eyeMat);
+                eye.position.set(x, 1.33, 0.17);
+                g.add(eye);
+            }
+            const legL = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.5, 0.14), accMat);
+            legL.position.set(-0.11, 0.25, 0);
+            g.add(legL);
+            const legR = legL.clone();
+            legR.position.x = 0.11;
+            g.add(legR);
+            if (withBeak) {
+                const beak = new THREE.Mesh(new THREE.ConeGeometry(0.05, 0.14, 8), accMat);
+                beak.rotation.x = Math.PI / 2;
+                beak.position.set(0, 1.28, 0.22);
+                g.add(beak);
+            }
+            scene.add(g);
+            return g;
+        }
+
+        // Новые модели: матовые, свои силуэты, без глянца и нагрудников
+        function makeAnimatronic(bodyColor, accentColor, withBeak) {
+            const g = new THREE.Group();
+            const kind = withBeak ? 'crane' : (bodyColor === 0x6b4a2b ? 'bear' : 'rabbit');
+            const m = (c) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.95, metalness: 0.05 });
+            const glow = (c) => new THREE.MeshStandardMaterial({ color: c, emissive: c, emissiveIntensity: 1.4, roughness: 0.6 });
+            const put = (geo, mat, x, y, z, rx = 0, rz = 0) => {
+                const o = new THREE.Mesh(geo, mat);
+                o.position.set(x, y, z);
+                o.rotation.set(rx, 0, rz);
+                g.add(o);
+                return o;
+            };
+
+            if (kind === 'rabbit') {
+                // Кролик-механик: высокий, тонкий, длинные ржавые уши
+                const body = m(0x6f7c86), rust = m(0x7a4a2c), dark = m(0x2a2e33);
+                put(new THREE.BoxGeometry(0.24, 0.75, 0.18), body, 0, 0.8, 0);
+                put(new THREE.BoxGeometry(0.05, 0.5, 0.05), body, -0.19, 0.85, 0);
+                put(new THREE.BoxGeometry(0.05, 0.5, 0.05), body, 0.19, 0.85, 0);
+                put(new THREE.BoxGeometry(0.07, 0.55, 0.07), dark, -0.07, 0.27, 0);
+                put(new THREE.BoxGeometry(0.07, 0.55, 0.07), dark, 0.07, 0.27, 0);
+                put(new THREE.BoxGeometry(0.2, 0.2, 0.18), body, 0, 1.3, 0);
+                put(new THREE.BoxGeometry(0.05, 0.6, 0.05), rust, -0.06, 1.75, -0.02, 0, 0.12);
+                put(new THREE.BoxGeometry(0.05, 0.6, 0.05), rust, 0.06, 1.75, -0.02, 0, -0.12);
+                for (const x of [-0.05, 0.05]) put(new THREE.SphereGeometry(0.025, 8, 6), glow(0xe8e0c0), x, 1.33, 0.1);
+            } else if (kind === 'bear') {
+                // Медведь-сторож: широкий, тяжёлый, с фонарём в лапе
+                const fur = m(0x5a3d25), dark = m(0x2a1d12);
+                put(new THREE.BoxGeometry(0.6, 0.8, 0.5), fur, 0, 0.85, 0);
+                put(new THREE.BoxGeometry(0.46, 0.4, 0.42), fur, 0, 1.42, 0);
+                put(new THREE.BoxGeometry(0.16, 0.16, 0.1), dark, -0.2, 1.7, 0);
+                put(new THREE.BoxGeometry(0.16, 0.16, 0.1), dark, 0.2, 1.7, 0);
+                put(new THREE.BoxGeometry(0.16, 0.5, 0.16), fur, -0.4, 0.82, 0);
+                put(new THREE.BoxGeometry(0.16, 0.5, 0.16), fur, 0.4, 0.82, 0.05, -0.3);
+                put(new THREE.BoxGeometry(0.2, 0.45, 0.2), fur, -0.16, 0.23, 0);
+                put(new THREE.BoxGeometry(0.2, 0.45, 0.2), fur, 0.16, 0.23, 0);
+                put(new THREE.BoxGeometry(0.1, 0.14, 0.1), glow(0xffb040), 0.5, 0.6, 0.15);
+                for (const x of [-0.1, 0.1]) put(new THREE.SphereGeometry(0.03, 8, 6), glow(0xffb040), x, 1.46, 0.22);
+            } else {
+                // Журавль: тонкие длинные ноги, длинная шея, клюв, крылья в стороны
+                const feather = m(0xb9b6a8), dark = m(0x3a3a3a), beak = m(0xc08a2a);
+                put(new THREE.BoxGeometry(0.22, 0.16, 0.32), feather, 0, 0.95, 0);
+                put(new THREE.BoxGeometry(0.05, 0.6, 0.05), dark, 0, 1.3, 0.08);
+                put(new THREE.BoxGeometry(0.12, 0.1, 0.14), feather, 0, 1.62, 0.12);
+                put(new THREE.ConeGeometry(0.03, 0.25, 8), beak, 0, 1.62, 0.3, Math.PI / 2);
+                put(new THREE.BoxGeometry(0.02, 0.9, 0.02), dark, -0.07, 0.45, 0);
+                put(new THREE.BoxGeometry(0.02, 0.9, 0.02), dark, 0.07, 0.45, 0);
+                put(new THREE.BoxGeometry(0.02, 0.22, 0.28), feather, -0.13, 1.0, 0, 0, 0.3);
+                put(new THREE.BoxGeometry(0.02, 0.22, 0.28), feather, 0.13, 1.0, 0, 0, -0.3);
+                for (const x of [-0.03, 0.03]) put(new THREE.SphereGeometry(0.02, 8, 6), glow(0xffd040), x, 1.64, 0.2);
+            }
+            scene.add(g);
+            return g;
+        }
+
+        // ВНЕШНИЕ АНИМАТРОНИКОВ: приглушённые цвета, холодный взгляд
+        function makeAnimatronicV2(bodyColor, accentColor, withBeak, opts = {}) {
+            const g = new THREE.Group();
+            const dim = c => new THREE.Color(c).multiplyScalar(0.7);
+            const bodyMat = new THREE.MeshStandardMaterial({ color: dim(bodyColor), roughness: 0.9 });
+            const accMat = new THREE.MeshStandardMaterial({ color: dim(accentColor), roughness: 0.9 });
+            const eyeMat = new THREE.MeshStandardMaterial({ color: 0xd8f4ff, emissive: 0x9fd8ff, emissiveIntensity: 0.9 });
+            const bw = opts.slim ? 0.3 : 0.42;
+            const bd = opts.slim ? 0.22 : 0.3;
+            const body = new THREE.Mesh(new THREE.BoxGeometry(bw, 0.7, bd), bodyMat);
+            body.position.y = 0.75;
+            g.add(body);
+            if (opts.belly) {
+                const belly = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.5, 0.2), bodyMat);
+                belly.position.set(0, 0.7, 0.14);
+                g.add(belly);
+            }
+            const head = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.34, 0.32), bodyMat);
+            head.position.y = 1.3;
+            g.add(head);
+            for (const x of [-0.12, 0.12]) {
+                const ear = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.26, 0.08), accMat);
+                ear.position.set(x, 1.6, 0);
+                g.add(ear);
+            }
+            for (const x of [-0.09, 0.09]) {
+                const eye = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.03, 0.02), eyeMat);
+                eye.position.set(x, 1.34, 0.17);
+                g.add(eye);
+            }
+            const lw = opts.slim ? 0.1 : 0.14;
+            for (const x of [-bw / 4, bw / 4]) {
+                const leg = new THREE.Mesh(new THREE.BoxGeometry(lw, 0.5, lw), accMat);
+                leg.position.set(x, 0.25, 0);
+                g.add(leg);
+            }
+            if (withBeak) {
+                const beak = new THREE.Mesh(new THREE.ConeGeometry(0.05, 0.14, 8), accMat);
+                beak.rotation.x = Math.PI / 2;
+                beak.position.set(0, 1.28, 0.22);
+                g.add(beak);
+            }
+            scene.add(g);
+            return g;
+        }
+
+        // ВНЕШНИЙ ВИД V3: округлые формы, лицо-маска, выразительные пропорции
+        function makeAnimatronicV3(bodyColor, accentColor, withBeak, opts = {}) {
+            const g = new THREE.Group();
+            const dim = c => new THREE.Color(c).multiplyScalar(0.7);
+            const bodyMat = new THREE.MeshPhysicalMaterial({ color: dim(bodyColor), roughness: 0.25, metalness: 0.05, clearcoat: 1, clearcoatRoughness: 0.1 });
+            const accMat = new THREE.MeshPhysicalMaterial({ color: dim(accentColor), roughness: 0.25, metalness: 0.05, clearcoat: 1, clearcoatRoughness: 0.1 });
+            const maskMat = new THREE.MeshPhysicalMaterial({ color: new THREE.Color(bodyColor).lerp(new THREE.Color(0xffffff), 0.35).multiplyScalar(0.8), roughness: 0.2, metalness: 0.05, clearcoat: 1, clearcoatRoughness: 0.1 });
+            const blushMat = new THREE.MeshPhysicalMaterial({ color: 0xff6f9c, roughness: 0.2, clearcoat: 1, clearcoatRoughness: 0.1 });
+            const socketMat = new THREE.MeshStandardMaterial({ color: 0x050505, roughness: 1 });
+            const eyeMat = new THREE.MeshStandardMaterial({ color: 0xd8f4ff, emissive: 0x9fd8ff, emissiveIntensity: 0.9 });
+            const part = (parent, geo, mat, x, y, z, sx = 1, sy = 1, sz = 1, rz = 0) => {
+                const m = new THREE.Mesh(geo, mat);
+                m.position.set(x, y, z);
+                m.scale.set(sx, sy, sz);
+                m.rotation.z = rz;
+                parent.add(m);
+                return m;
+            };
+            const slim = !!opts.slim;
+            const br = slim ? 0.14 : 0.2;
+
+            // тело
+            part(g, new THREE.CapsuleGeometry(br, slim ? 0.5 : 0.45, 8, 16), bodyMat, 0, 0.85, 0);
+            if (opts.belly) part(g, new THREE.SphereGeometry(0.27, 20, 14), bodyMat, 0, 0.78, 0.1, 1, 1.1, 0.85);
+            if (opts.wings) {
+                part(g, new THREE.SphereGeometry(0.1, 14, 10), accMat, -0.3, 0.95, -0.02, 0.3, 1.1, 0.6, 0.3);
+                part(g, new THREE.SphereGeometry(0.1, 14, 10), accMat, 0.3, 0.95, -0.02, 0.3, 1.1, 0.6, -0.3);
+            }
+
+            // шея и голова
+            const headY = opts.neck ? 1.42 : 1.36;
+            part(g, new THREE.CapsuleGeometry(0.08, 0.24, 6, 12), bodyMat, 0, 1.22, 0.0);
+            const H = new THREE.Group();
+            H.position.set(0, headY, 0);
+            H.rotation.z = opts.tilt || 0;
+            g.add(H);
+            part(H, new THREE.SphereGeometry(0.24, 24, 18), bodyMat, 0, 0, 0, 1, 1.05, 0.95);
+            part(H, new THREE.SphereGeometry(0.215, 20, 16), maskMat, 0, -0.01, 0.16, 1, 1.12, 0.36);
+
+            // лицо: глазницы, холодные глаза, брови, щёки, нос, рот
+            const brow = opts.brow || 0;
+            for (const s of [-1, 1]) {
+                part(H, new THREE.SphereGeometry(0.07, 12, 10), socketMat, s * 0.08, 0.03, 0.24, 1, 0.75, 0.35);
+                part(H, new THREE.SphereGeometry(0.025, 8, 8), eyeMat, s * 0.08, 0.03, 0.27);
+                part(H, new THREE.BoxGeometry(0.1, 0.02, 0.03), accMat, s * 0.08, 0.1, 0.25, 1, 1, 1, s * brow);
+                if (opts.blush) part(H, new THREE.SphereGeometry(0.045, 10, 8), blushMat, s * 0.13, -0.05, 0.2);
+            }
+            part(H, new THREE.SphereGeometry(0.03, 10, 8), maskMat, 0, -0.02, 0.27);
+            part(H, new THREE.TorusGeometry(opts.grin ? 0.09 : 0.07, 0.012, 8, 16, Math.PI), socketMat, 0, -0.1, 0.25, 1, 1, 1, Math.PI);
+
+            // уши
+            if (opts.ears === 'long') {
+                for (const s of [-1, 1]) part(H, new THREE.CapsuleGeometry(0.045, 0.3, 6, 10), accMat, s * 0.1, 0.3, 0, 1, 1, 1, s * 0.1);
+            }
+            if (opts.ears === 'round') {
+                for (const s of [-1, 1]) part(H, new THREE.SphereGeometry(0.07, 12, 10), accMat, s * 0.17, 0.17, 0, 1, 1, 0.5);
+            }
+            if (withBeak) {
+                const beak = part(H, new THREE.ConeGeometry(0.05, 0.14, 10), accMat, 0, -0.04, 0.3);
+                beak.rotation.x = Math.PI / 2;
+            }
+
+            // руки, ноги, ступни
+            for (const s of [-1, 1]) {
+                const arm = new THREE.Group();
+                arm.position.set(s * (br + 0.03), 1.0, 0);
+                arm.rotation.z = s * 0.2;
+                g.add(arm);
+                part(arm, new THREE.CapsuleGeometry(slim ? 0.04 : 0.055, 0.36, 6, 10), bodyMat, 0, -0.2, 0);
+                part(arm, new THREE.SphereGeometry(slim ? 0.05 : 0.07, 12, 10), accMat, 0, -0.42, 0.02, 1, 0.8, 1.2);
+                part(g, new THREE.CapsuleGeometry(slim ? 0.05 : 0.08, 0.38, 6, 10), accMat, s * 0.12, 0.25, 0);
+                part(g, new THREE.SphereGeometry(0.085, 12, 10), accMat, s * 0.12, 0.03, 0.05, 1, 0.5, 1.4);
+            }
+            scene.add(g);
+            return g;
+        }
+
+        // маршруты (точки по полу)
+        const PATH_LEFT  = [[-1.9, 0, -8.0], [-1.9, 0, -4.5], [-2.15, 0, -2.4], [-2.15, 0, 0.2], [-2.0, 0, 1.55], [-1.2, 0, 1.6]];
+        const PATH_RIGHT = [[-1.9, 0, -8.0], [1.9, 0, -5.0], [2.15, 0, -2.4], [2.15, 0, 0.2], [2.0, 0, 1.55], [1.2, 0, 1.6]];
+        const PATH_VENT  = [[-1.9, 0, -8.0], [1.0, 0, -6.8], [2.6, 0, -6.8], [3.7, 0, -6.8], [3.7, 1.5, -6.8], [0, 1.5, -6.8], [0, 1.5, -2.1], [0, 0, -1.2], [0, 0, 0.4]];
+
+        const animatronics = [
+            { name: 'Бублик',  group: makeAnimatronicV3(0x8fd0ff, 0x5fa8d6, false, { ears: 'long' }), fullPath: PATH_LEFT,  gateType: 'left',  gateIdx: 4, home: [-2.6, 0.3, -9.0] },
+            { name: 'Трюфель', group: makeAnimatronicV3(0x6b4a2b, 0x4a3219, false, { belly: true, ears: 'round', grin: true, brow: -0.2 }), fullPath: PATH_RIGHT, gateType: 'right', gateIdx: 4, home: [-1.9, 0.3, -8.8] },
+            { name: 'Чижик',   group: makeAnimatronicV3(0xd8c23a, 0xe0802a, true, { slim: true, neck: true, wings: true, blush: true, tilt: -0.12, brow: 0.45 }),  fullPath: PATH_VENT,  gateType: 'vent',  gateIdx: 6, home: [-1.2, 0.3, -9.1] }
+        ];
+        animatronics.forEach(a => {
+            a.group.position.set(...a.home);
+            a.path = a.fullPath;
+            a.wp = 0;
+            a.speed = a.gateType === 'vent' ? 0.8 : 0.9;
+            a.state = 'idle';
+            a.idle = 4 + Math.random() * 6;
+            a.bang = 0;
+            a.activateHour = a.gateType === 'left' ? 1 : (a.gateType === 'right' ? 2 : 4);
+            a.pauses = a.gateType === 'vent' ? [0, 2, 5] : [0, 2, 4];
+            a.pause = 0;
+        });
+
+        // скорость аниматроников по часам: 12-3 = 0.75x, 4 = 1x, 5 = 1.25x
+        function aiSpeedMult() {
+            if (nightHour >= 5) return 1.25;
+            if (nightHour >= 4) return 1.0;
+            return 0.75;
+        }
+
+        function isBlocked(a, g = a.gateType) {
+            if (g === 'left') return doorLeftShown > 0.6;
+            if (g === 'right') return doorRightShown > 0.6;
+            return ventClosed > 0.6;
+        }
+        function retreat(a) {
+            a.gates = null;
+            const back = a.fullPath.slice(0, a.wp).reverse();
+            a.path = [...back, a.home];
+            a.wp = 0;
+            a.state = 'retreat';
+        }
+        function startMove(a) {
+            a.gates = null;
+            a.path = a.fullPath;
+            a.wp = 0;
+            a.state = 'move';
+        }
+
+        function updateAnimatronics(dt) {
+            if (gameEnded || !gameStarted || aiOff) return;
+            const sdt = dt * aiSpeedMult();
+            for (const a of animatronics) {
+                if (!botMode && nightHour < a.activateHour) continue;
+                if (!botMode && a.gateType === 'vent' && nightNum < 2) continue;
+                if (a.state === 'idle') {
+                    if (botMode) continue;
+                    a.idle -= sdt;
+                    if (a.idle <= 0) startMove(a);
+                    continue;
+                }
+                if (a.state === 'bang') {
+                    a.bang -= sdt;
+                    if (a.bang <= 0) { if (botMode) a.state = 'idle'; else retreat(a); }
+                    continue;
+                }
+                if (a.pause > 0) {
+                    a.pause -= sdt;
+                    continue;
+                }
+                if (a.gateType === 'vent' && !botMode) {
+                    if (zoneOf(a.group.position) === 'Зал') {
+                        if (!a.hallRolled) {
+                            a.hallRolled = true;
+                            if (a.state === 'move' && Math.random() < 0.3) {
+                                const route = buildRoute('Зал', 'Сервис');
+                                if (route) {
+                                    a.path = route.pts;
+                                    a.gates = route.gates;
+                                    a.pauses = [];
+                                    a.wp = 0;
+                                    a.target = 'Сервис';
+                                }
+                            }
+                        }
+                    } else {
+                        a.hallRolled = false;
+                    }
+                }
+                const target = a.path[a.wp];
+                const p = a.group.position;
+                const dx = target[0] - p.x, dy = target[1] - p.y, dz = target[2] - p.z;
+                const dist = Math.hypot(dx, dy, dz);
+                const step = a.speed * sdt;
+                if (Math.hypot(dx, dz) > 0.01) a.group.rotation.y = Math.atan2(dx, dz);
+                if (dist <= step) {
+                    p.set(target[0], target[1], target[2]);
+                    const g = a.gates ? a.gates[a.wp] : (!botMode && a.wp === a.gateIdx ? a.gateType : null);
+                    if (a.state === 'move' && g && isBlocked(a, g)) {
+                        a.state = 'bang';
+                        a.bang = 4;
+                        continue;
+                    }
+                    const arrivedIdx = a.wp;
+                    a.wp++;
+                    if (a.state === 'move' && a.pauses.includes(arrivedIdx)) a.pause = 1.5 + Math.random() * 2;
+                    if (a.wp >= a.path.length) {
+                        if (a.state === 'retreat') {
+                            a.state = 'idle';
+                            a.idle = 6 + Math.random() * 6;
+                        } else if (botMode) {
+                            if (a.target === 'Офис') { showEnd('Попался!', a.name + ' добрался до тебя.'); return; }
+                            a.state = 'idle';
+                        } else if (a.target === 'Сервис') {
+                            applyPowerOff();
+                            a.target = null;
+                            a.gates = null;
+                            a.path = [a.home];
+                            a.wp = 0;
+                            a.state = 'retreat';
+                        } else {
+                            showEnd('Попался!', a.name + ' добрался до тебя.');
+                            return;
+                        }
+                    }
+                } else {
+                    p.x += dx / dist * step;
+                    p.y += dy / dist * step;
+                    p.z += dz / dist * step;
+                }
+            }
+        }
+
+        // ===== БОТ (играет теми же механизмами, что и игрок) =====
+        let botActing = false;
+        const bot = { camT: 6, camOpenT: 0, camCycleT: 0 };
+        function botMoveLever(p, target, dt) {
+            const step = 1.8 * dt;
+            const next = p.progress + Math.max(-step, Math.min(step, target - p.progress));
+            p.progress = next;
+            p.leverPivot.rotation.z = -next * 1.3;
+            if (p.side === 'left') doorLeftProgress = next;
+            else doorRightProgress = next;
+        }
+        function botHoldHall(side, on) {
+            const panel = side === 'left' ? panelLeft : panelRight;
+            const light = side === 'left' ? leftHallLight : rightHallLight;
+            panel.btn.material = on ? matBtnOn : matBtnOff;
+            light.intensity = (on && !powerOut) ? 2.8 : 0;
+        }
+        function updateBot(dt) {
+            // 1. Питание: если выключено, разворачиваемся и включаем рычаг
+            if (powerOut) {
+                if (camOpen) closeCams();
+                if (!turnTarget) turnBtn.click();
+                if (turnCur > Math.PI / 2 && !turnRecentering) applyPowerOn();
+                return;
+            }
+            // 2. После щитка разворачиваемся обратно
+            if (turnTarget && turnCur > Math.PI / 2 && !turnRecentering) turnBtn.click();
+
+            const L = animatronics.find(a => a.gateType === 'left');
+            const R = animatronics.find(a => a.gateType === 'right');
+            const V = animatronics.find(a => a.gateType === 'vent');
+            const zL = zoneOf(L.group.position);
+            const zR = zoneOf(R.group.position);
+            const zV = zoneOf(V.group.position);
+
+            // 3. Двери: закрываем, когда аниматроник в коридоре или зале
+            const leftThreat = zL === 'Коридор Л' || zL === 'Зал';
+            const rightThreat = zR === 'Коридор П' || zR === 'Зал';
+            botMoveLever(panelLeft, leftThreat ? 1 : 0, dt);
+            botMoveLever(panelRight, rightThreat ? 1 : 0, dt);
+            botHoldHall('left', zL === 'Коридор Л');
+            botHoldHall('right', zR === 'Коридор П');
+
+            // 4. Вентиляция: закрываем, когда Чижик в W/C, воздухе или зале
+            setVentTarget(o2 < 40 ? 0 : (zV === 'Вентиляция' ? 1 : 0));
+
+            // 5. Камеры: изредка смотрим по кругу
+            if (bot.camOpenT > 0) {
+                bot.camOpenT -= dt;
+                bot.camCycleT -= dt;
+                if (bot.camCycleT <= 0) {
+                    bot.camCycleT = 0.9;
+                    setCam((camIndex + 1) % camViews.length);
+                }
+                if (bot.camOpenT <= 0) {
+                    closeCams();
+                    bot.camT = 10 + Math.random() * 4;
+                }
+            } else {
+                bot.camT -= dt;
+                if (bot.camT <= 0 && !turnTarget && !camOpen && !botMode) {
+                    openCams();
+                    bot.camOpenT = 4;
+                    bot.camCycleT = 0.9;
+                }
+            }
+        }
+
+        // ===== В МЕНЮ (с подтверждением) =====
+        const menuBtn = document.getElementById('menu-btn');
+        const confirmEl = document.getElementById('confirm');
+        menuBtn.addEventListener('click', () => { confirmEl.style.display = 'flex'; });
+        document.getElementById('confirm-no').addEventListener('click', () => { confirmEl.style.display = 'none'; });
+        document.getElementById('confirm-yes').addEventListener('click', () => location.reload());
+
+        // ===== УПРАВЛЕНИЕ АНИМАТРОНИКАМИ (в режиме БОТ) =====
+        const ROUTE_EDGES = [
+            { a: 'Сцена', b: 'Зал', pts: [[-1.9, 0, -7.0]], gates: [null] },
+            { a: 'Зал', b: 'Коридор Л', pts: [[-2.15, 0, -2.4], [-2.15, 0, -1.0]], gates: [null, null] },
+            { a: 'Коридор Л', b: 'Офис', pts: [[-2.0, 0, 1.55], [-1.2, 0, 1.6]], gates: ['left', null] },
+            { a: 'Зал', b: 'Коридор П', pts: [[2.15, 0, -2.4], [2.15, 0, -1.0]], gates: [null, null] },
+            { a: 'Коридор П', b: 'Офис', pts: [[2.0, 0, 1.55], [1.2, 0, 1.6]], gates: ['right', null] },
+            { a: 'Зал', b: 'W/C', pts: [[3.0, 0, -6.8], [3.9, 0, -6.8]], gates: [null, null] },
+            { a: 'Зал', b: 'Сервис', pts: [[-3.0, 0, -5.7], [-4.4, 0, -5.5]], gates: [null, null] },
+            { a: 'W/C', b: 'Вентиляция', pts: [[3.7, 1.5, -6.8], [0, 1.5, -6.8]], gates: [null, null] },
+            { a: 'Вентиляция', b: 'Офис', pts: [[0, 1.5, -2.1], [0, 0, -1.2], [0, 0, 0.4]], gates: ['vent', null, null] }
+        ];
+        function buildRoute(from, to) {
+            if (from === to) return null;
+            const adj = {};
+            ROUTE_EDGES.forEach((e, i) => {
+                (adj[e.a] = adj[e.a] || []).push({ to: e.b, i, rev: false });
+                (adj[e.b] = adj[e.b] || []).push({ to: e.a, i, rev: true });
+            });
+            const prev = { [from]: null };
+            const queue = [from];
+            while (queue.length) {
+                const cur = queue.shift();
+                if (cur === to) break;
+                for (const n of (adj[cur] || [])) {
+                    if (!(n.to in prev)) {
+                        prev[n.to] = { from: cur, i: n.i, rev: n.rev };
+                        queue.push(n.to);
+                    }
+                }
+            }
+            if (!(to in prev)) return null;
+            const steps = [];
+            let node = to;
+            while (prev[node]) {
+                steps.unshift(prev[node]);
+                node = prev[node].from;
+            }
+            const pts = [], gates = [];
+            for (const s of steps) {
+                const e = ROUTE_EDGES[s.i];
+                pts.push(...(s.rev ? [...e.pts].reverse() : e.pts));
+                gates.push(...(s.rev ? [...e.gates].reverse() : e.gates));
+            }
+            return { pts, gates };
+        }
+
+        let selected = null;
+        const cmdUI = document.getElementById('cmd-ui');
+        const cmdStatus = document.getElementById('cmd-status');
+        function updateCmdStatus() {
+            cmdStatus.textContent = selected ? selected.name + ': ' + (selected.target || 'стоит') : 'Выбери аниматроника';
+        }
+        const DUCT = [
+            { p: [3.7, 1.5, -6.8] },
+            { p: [0, 1.5, -6.8] },
+            { p: [0, 1.5, -2.1], gate: 'vent' },
+            { p: [0, 0, -1.2] },
+            { p: [0, 0, 0.4] }
+        ];
+        const ductRow = document.getElementById('cmd-duct');
+        function ductIndex(pos) {
+            let best = 0, bd = Infinity;
+            DUCT.forEach((d, i) => {
+                const dd = Math.hypot(d.p[0] - pos.x, d.p[1] - pos.y, d.p[2] - pos.z);
+                if (dd < bd) { bd = dd; best = i; }
+            });
+            return best;
+        }
+        function ductMove(dir) {
+            if (!selected || selected.gateType !== 'vent' || selected.state === 'bang') return;
+            const cur = ductIndex(selected.group.position);
+            const next = cur + dir;
+            if (next < 0) { cmdGo('W/C'); return; }
+            if (next >= DUCT.length) return;
+            const gate = DUCT[cur].gate || DUCT[next].gate;
+            if (gate && isBlocked(selected, gate)) {
+                selected.state = 'bang';
+                selected.bang = 3;
+                return;
+            }
+            selected.path = [DUCT[next].p];
+            selected.gates = [DUCT[next].gate || null];
+            selected.pauses = [];
+            selected.wp = 0;
+            selected.target = next === DUCT.length - 1 ? 'Офис' : 'Вентиляция';
+            selected.state = 'move';
+            updateCmdStatus();
+        }
+        document.getElementById('duct-fwd').addEventListener('click', () => ductMove(1));
+        document.getElementById('duct-back').addEventListener('click', () => ductMove(-1));
+
+        const DOOR_PTS = [[-1.85, 0, 1.55], [1.85, 0, 1.55]];
+        function anyAtDoor() {
+            return animatronics.some(a => DOOR_PTS.some(d => Math.hypot(a.group.position.x - d[0], a.group.position.z - d[2]) < 1.2));
+        }
+        const svcBtn = document.getElementById('cmd-service');
+        svcBtn.addEventListener('click', () => { if (!powerOut) applyPowerOff(); });
+        let cutCd = 0;
+        const cutBtn = document.getElementById('cmd-cut');
+        cutBtn.addEventListener('click', () => {
+            if (cutCd > 0 || powerOut || anyAtDoor()) return;
+            applyPowerOff();
+            cutCd = 50;
+        });
+
+        function updateCmdHints() {
+            const zone = selected ? zoneOf(selected.group.position) : null;
+            const nb = new Set();
+            ROUTE_EDGES.forEach(e => {
+                if (e.a === zone) nb.add(e.b);
+                if (e.b === zone) nb.add(e.a);
+            });
+            cmdUI.querySelectorAll('[data-room]').forEach(b => {
+                const r = b.dataset.room;
+                b.classList.toggle('nodirect', !!selected && r !== zone && !nb.has(r));
+            });
+            ductRow.style.display = (selected && selected.gateType === 'vent' && zone === 'Вентиляция') ? 'flex' : 'none';
+            svcBtn.style.display = (selected && zone === 'Сервис' && !powerOut) ? 'block' : 'none';
+        }
+        function cmdGo(room) {
+            if (!selected) return;
+            const route = buildRoute(zoneOf(selected.group.position), room);
+            if (!route) return;
+            selected.path = route.pts;
+            selected.gates = route.gates;
+            selected.pauses = [];
+            selected.wp = 0;
+            selected.target = room;
+            selected.state = 'move';
+            updateCmdStatus();
+        }
+        cmdUI.querySelectorAll('[data-char]').forEach(b => b.addEventListener('click', () => {
+            selected = animatronics.find(a => a.gateType === b.dataset.char);
+            yaw = 0;
+            pitch = 0;
+            cmdUI.querySelectorAll('[data-char]').forEach(x => x.classList.toggle('active', x === b));
+            updateCmdStatus();
+        }));
+        cmdUI.querySelectorAll('[data-room]').forEach(b => b.addEventListener('click', () => cmdGo(b.dataset.room)));
+        updateCmdStatus();
+
+        // ===== ШКАФ В ОФИСЕ И МАСКА =====
+        const closetMat = new THREE.MeshStandardMaterial({ color: 0x2a2a2a, roughness: 0.8, metalness: 0.2 });
+        box(-1.62, -1.0, 0, 1.6, -2.62, -1.8, closetMat);
+        const shkafnik = makeAnimatronicV3(0x3a2030, 0x1a1a1a, false, { grin: true, brow: -0.4, ears: 'round' });
+        const SHKAF_HOME = [-1.3, 0, -2.2];
+        const SHKAF_OUT = [-1.3, 0, -1.2];
+        shkafnik.position.set(...SHKAF_HOME);
+        shkafnik.visible = false;
+        const maskBtn = document.getElementById('mask-btn');
+        const flickerEl = document.getElementById('flicker');
+        let scareTimer = 20, scareActive = false, scareLeft = 0;
+
+        function startScare() {
+            if (maskOn) return;
+            scareActive = true;
+            scareLeft = 5;
+            shkafnik.position.set(...SHKAF_OUT);
+            shkafnik.rotation.y = 0;
+            shkafnik.visible = true;
+            flickerEl.classList.add('on');
+        }
+        const maskOverlay = document.getElementById('mask-overlay');
+        let maskOn = false;
+        function wearMask() {
+            if (maskOn) { maskOn = false; maskBtn.textContent = 'МАСКА'; return; }
+            if (camOpen) return;
+            maskOn = true;
+            if (!scareActive) { maskBtn.textContent = 'СНЯТЬ МАСКУ'; return; }
+            scareActive = false;
+            shkafnik.visible = false;
+            shkafnik.position.set(...SHKAF_HOME);
+            flickerEl.classList.remove('on');
+            maskBtn.textContent = 'СНЯТЬ МАСКУ';
+        }
+        function updateShkaf(dt) {
+            maskBtn.style.display = gameEnded ? 'none' : 'block';
+            maskBtn.disabled = camOpen && !maskOn;
+            maskOverlay.style.display = maskOn ? 'block' : 'none';
+            if (scareActive) {
+                scareLeft -= dt;
+                maskBtn.textContent = 'МАСКА (' + Math.max(0, Math.ceil(scareLeft)) + ')';
+                if (scareLeft <= 0) showEnd('Шкафник', 'Ты не успел надеть маску.');
+                return;
+            }
+            scareTimer -= dt;
+            if (scareTimer <= 0) {
+                scareTimer = 20;
+                if (Math.random() < 0.4) startScare();
+            }
+        }
+        maskBtn.addEventListener('click', wearMask);
+
+        // ===== ЦИКЛ =====
+        function onResize() {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        }
+        window.addEventListener('resize', onResize);
+
+        function animate() {
+            requestAnimationFrame(animate);
+            const now = performance.now();
+            const dt = Math.min(0.05, (now - lastTime) / 1000);
+            lastTime = now;
+
+            const povActive = botMode && selected && gameStarted && !gameEnded && !camOpen;
+            povOn = povActive;
+            document.getElementById('canvas-container').classList.toggle('night', camOpen || povActive);
+            if (camOpen) {
+                const v = camViews[camIndex];
+                camera.position.set(...v.pos);
+                camera.lookAt(...v.target);
+                camLight.position.set(...v.pos);
+                camLight.intensity = 3;
+            } else if (povActive) {
+                const g = selected.group;
+                const fx = Math.sin(g.rotation.y), fz = Math.cos(g.rotation.y);
+                camera.position.set(g.position.x + fx * 0.22, g.position.y + 1.33, g.position.z + fz * 0.22);
+                camera.rotation.order = 'YXZ';
+                camera.rotation.y = g.rotation.y + Math.PI + yaw;
+                camera.rotation.x = pitch;
+                camera.rotation.z = 0;
+                camLight.position.copy(camera.position);
+                camLight.intensity = 0.8;
+            } else {
+                camera.position.copy(normalCamPos);
+                updateCameraRotation();
+                camLight.intensity = 0;
+            }
+
+            stepVent(dt);
+            updateAnimatronics(dt);
+            if (gameStarted && !gameEnded) updateShkaf(dt);
+            if (botMode && gameStarted && !gameEnded) {
+                botActing = true;
+                updateBot(dt);
+                botActing = false;
+            }
+            if (turnRecentering) {
+                const k = Math.min(1, dt * 6);
+                yaw += (0 - yaw) * k;
+                turnCur += (turnTarget - turnCur) * k;
+                if (Math.abs(yaw) < 0.005 && Math.abs(turnCur - turnTarget) < 0.005) {
+                    yaw = 0;
+                    turnCur = turnTarget;
+                    turnRecentering = false;
+                }
+            }
+            cmdUI.style.display = (botMode && gameStarted && !gameEnded && !camOpen) ? 'flex' : 'none';
+            cutCd = Math.max(0, cutCd - dt);
+            ventCd = Math.max(0, ventCd - dt);
+            cutBtn.textContent = cutCd > 0 ? 'Свет через ' + Math.ceil(cutCd) + 'с' : 'Вырубить электричество';
+            cutBtn.disabled = cutCd > 0 || powerOut || anyAtDoor();
+            menuBtn.style.display = (gameStarted && !gameEnded) ? 'block' : 'none';
+            if (botMode && selected) updateCmdHints();
+            turnBtn.style.display = (camOpen || povActive) ? 'none' : 'block';
+            noSignalEl.style.display = (camOpen && powerOut) ? 'flex' : 'none';
+            for (const w of windowShades) w.mesh.visible = (w.s < 0 ? leftHallLight : rightHallLight).intensity < 0.5;
+            if (zonesOn) updateZones();
+            updateDoors(dt);
+            updateHUD(dt);
+            updateClock(dt);
+            renderer.render(scene, camera);
+        }
+        animate();
+    </script>
+</body>
+</html>
