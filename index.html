@@ -627,7 +627,13 @@
         // ===== КНОПКА НА ПОТОЛКЕ (открывает/закрывает люк) =====
         let ventTarget = 0;
         let ventCd = 0;
-        function setVentTarget(v) { if (v !== ventTarget && ventCd <= 0) { ventTarget = v; ventCd = 2; } }   // куда должна уехать задвижка: 0 = открыта, 1 = закрыта
+        function setVentTarget(v) {
+            if (v !== ventTarget && ventCd <= 0) {
+                if (night5Fail()) return;
+                ventTarget = v;
+                ventCd = 2;
+            }
+        }   // куда должна уехать задвижка: 0 = открыта, 1 = закрыта
         const ceilBtnGroup = new THREE.Group();
         const ceilBtnOutline = new THREE.Mesh(new THREE.CylinderGeometry(0.095, 0.095, 0.012, 16), matOutline);
         ceilBtnOutline.position.set(0, H - 0.006, 0);
@@ -1090,28 +1096,35 @@
                 const obj = hits[0].object;
                 const type = obj.userData.type;
                 if (type === 'lever' && !powerOut) {
+                    if (night5Fail()) { e.preventDefault(); return; }
                     interactionActive = true;
                     activeLever = obj.userData.panel;
                     lastX = clientX; lastY = clientY;
                 } else if (type === 'button' && !powerOut) {
+                    if (night5Fail()) { e.preventDefault(); return; }
                     interactionActive = true;
                     activeButton = obj.userData.panel;
                     activeButton.btn.material = matBtnOn;
                     if (activeButton.side === 'left') leftHallLight.intensity = 2.8;
                     else rightHallLight.intensity = 2.8;
                 } else if (type === 'vent') {
+                    if (night5Fail()) { e.preventDefault(); return; }
                     interactionActive = true;
                     activeVent = ventCd <= 0;
                     if (activeVent) ventCd = 2;
                     lastX = clientX; lastY = clientY;
                 } else if (type === 'tumbler') {
+                    if (night5Fail()) { e.preventDefault(); return; }
                     setZones(!zonesOn);
                     if (zonesOn) updateZones();
                 } else if (type === 'aitumbler') {
+                    if (night5Fail()) { e.preventDefault(); return; }
                     setAiOff(!aiOff);
                 } else if (type === 'chztumbler') {
+                    if (night5Fail()) { e.preventDefault(); return; }
                     setChizhikService(!chizhikService);
                 } else if (type === 'powerlever') {
+                    if (night5Fail()) { e.preventDefault(); return; }
                     if (turnCur > Math.PI / 2) {
                         if (powerOut) applyPowerOn();
                         else applyPowerOff();
@@ -1137,6 +1150,10 @@
                 const dx = clientX - lastX;
                 let delta = dy * 0.0075;
                 delta += dx * 0.0045 * (activeLever.side === 'left' ? 1 : -1);
+                // 5-я ночь: при попытке закрыть дверь иногда клинит
+                if (delta > 0 && nightNum >= 5 && performance.now() / 1000 < n5JamUntil) {
+                    delta = 0;
+                }
                 activeLever.progress = Math.max(0, Math.min(1, activeLever.progress + delta));
                 activeLever.leverPivot.rotation.z = -activeLever.progress * 1.3;
                 if (activeLever.side === 'left') doorLeftProgress = activeLever.progress;
@@ -1194,6 +1211,25 @@
         let o2 = 100;
         let lastTime = performance.now();
         let powerOut = false;
+        // ===== NIGHT 5: 10% фейл контролов =====
+        let n5JamUntil = 0;
+        function night5Fail() {
+            if (nightNum < 5) return false;
+            if (performance.now() / 1000 < n5JamUntil) return true; // ещё на кд после фейла
+            if (Math.random() < 0.10) {
+                n5JamUntil = performance.now() / 1000 + 0.45;
+                // лёгкий визуальный фидбек — мигнуть оверлеем
+                const fo = document.getElementById('feedback-overlay');
+                if (fo) {
+                    fo.className = '';
+                    fo.style.background = 'rgba(255,255,255,0.12)';
+                    fo.style.opacity = '1';
+                    setTimeout(() => { fo.style.opacity = '0'; fo.style.background = ''; }, 80);
+                }
+                return true;
+            }
+            return false;
+        }
 
         const powerFill = document.getElementById('power-fill');
         const powerText = document.getElementById('power-text');
@@ -1316,6 +1352,7 @@
             camUI.querySelectorAll('[data-cam]').forEach(b => b.classList.toggle('active', +b.dataset.cam === i));
         }
         function openCams() {
+            if (night5Fail()) return; // 5-я ночь: камеры иногда не открываются
             camOpen = true;
             camUI.style.display = 'flex';
             document.getElementById('hint').style.display = 'none';
@@ -1753,12 +1790,25 @@
                             if (a.target === 'Офис') { showEnd('Попался!', a.name + ' добрался до тебя.'); return; }
                             a.state = 'idle';
                         } else if (a.target === 'Сервис') {
-                            applyPowerOff();
-                            a.target = null;
-                            a.gates = null;
-                            a.path = [a.home];
-                            a.wp = 0;
-                            a.state = 'retreat';
+                            // Чижик не может вырубить свет, пока кто-то в любом коридоре
+                            const someoneInHall = animatronics.some(other => {
+                                if (other === a) return false;
+                                const z = zoneOf(other.group.position);
+                                return z === 'Коридор Л' || z === 'Коридор П';
+                            });
+                            if (someoneInHall) {
+                                // Ждём у щитка, не выключаем
+                                a.wp = Math.max(0, a.path.length - 1);
+                                a.pause = 1.5;
+                                a.state = 'move';
+                            } else {
+                                applyPowerOff();
+                                a.target = null;
+                                a.gates = null;
+                                a.path = [a.home];
+                                a.wp = 0;
+                                a.state = 'retreat';
+                            }
                         } else {
                             showEnd('Попался!', a.name + ' добрался до тебя.');
                             return;
@@ -2046,7 +2096,7 @@
         function startScare() {
             if (maskOn) return;
             scareActive = true;
-            scareLeft = 5;
+            scareLeft = nightNum >= 5 ? 2 : 5;
             shkafnik.position.set(...SHKAF_OUT);
             shkafnik.rotation.y = 0;
             shkafnik.visible = true;
