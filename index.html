@@ -933,6 +933,37 @@
         }
         setAiOff(false);
 
+        // ===== ТУМБЛЕР «ЧИЖИК → СЕРВИС» (слева на столе) =====
+        // Когда включен — Чижик всегда идёт выключать свет, а не в вентиляцию
+        let chizhikService = false;
+        const chzPivot = new THREE.Group();
+        chzPivot.position.set(-1.2, 0.42, 0.63);
+        scene.add(chzPivot);
+        chzPivot.add(new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.06, 0.04), matDark));
+        const chzArmPivot = new THREE.Group();
+        chzArmPivot.position.set(0, 0, 0.02);
+        chzPivot.add(chzArmPivot);
+        const chzArm = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.08, 0.02), matLever);
+        chzArm.position.y = 0.04;
+        chzArmPivot.add(chzArm);
+        // жёлтая обводка чтобы было видно
+        const chzOutline = new THREE.Mesh(
+            new THREE.BoxGeometry(0.14, 0.04, 0.06),
+            matOutline
+        );
+        chzOutline.position.set(0, 0.02, 0);
+        chzPivot.add(chzOutline);
+        const chzHit = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.12, 0.08), new THREE.MeshBasicMaterial({ visible: false }));
+        chzHit.position.y = 0.05;
+        chzHit.userData = { type: 'chztumbler' };
+        chzArmPivot.add(chzHit);
+        interactables.push(chzHit);
+        function setChizhikService(on) {
+            chizhikService = on;
+            chzArmPivot.rotation.x = on ? -0.5 : 0.5;
+        }
+        setChizhikService(false);
+
         // ===== ЩИТОК ЗА СПИНОЙ (POWER OFF/ON) =====
         const powerBox = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.45, 0.05), matDark);
         powerBox.position.set(0.05, 1.35, 3.03);
@@ -1078,6 +1109,8 @@
                     if (zonesOn) updateZones();
                 } else if (type === 'aitumbler') {
                     setAiOff(!aiOff);
+                } else if (type === 'chztumbler') {
+                    setChizhikService(!chizhikService);
                 } else if (type === 'powerlever') {
                     if (turnCur > Math.PI / 2) {
                         if (powerOut) applyPowerOn();
@@ -1615,6 +1648,18 @@
                     a.path = PATH_RIGHT;
                     a.currentGate = 'right';
                 }
+            } else if (a.gateType === 'vent' && chizhikService) {
+                // Тумблер включен: идём в Зал → Сервис, минуя вентиляцию
+                const route = buildRoute(zoneOf(a.group.position) || 'Сцена', 'Сервис');
+                if (route) {
+                    a.path = route.pts;
+                    a.gates = route.gates;
+                    a.pauses = [];
+                    a.target = 'Сервис';
+                } else {
+                    a.path = a.fullPath;
+                }
+                a.currentGate = 'vent';
             } else {
                 a.path = a.fullPath;
                 a.currentGate = a.gateType;
@@ -1655,7 +1700,9 @@
                     if (zoneOf(a.group.position) === 'Зал') {
                         if (!a.hallRolled) {
                             a.hallRolled = true;
-                            if (a.state === 'move' && Math.random() < 0.3) {
+                            // Тумблер на столе: всегда в Сервис. Иначе 30% шанс.
+                            const forceService = chizhikService || Math.random() < 0.3;
+                            if (a.state === 'move' && forceService) {
                                 const route = buildRoute('Зал', 'Сервис');
                                 if (route) {
                                     a.path = route.pts;
